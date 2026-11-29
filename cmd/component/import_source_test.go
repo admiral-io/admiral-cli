@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/iostreams"
@@ -24,17 +26,22 @@ type sourceClient struct {
 	artifacts []*sourcev1.SourceArtifact
 	versions  []*sourcev1.SourceVersion
 	asked     []string // the artifacts versions were listed for
+	listedOn  []string // the source names versions were listed on
 }
 
 func (c *sourceClient) ListSources(_ context.Context, req *sourcev1.ListSourcesRequest, _ ...grpc.CallOption) (*sourcev1.ListSourcesResponse, error) {
-	if req.Filter == "" || strings.Contains(req.Filter, c.source.Name) {
+	if req.Filter == "" || strings.Contains(req.Filter, `"`+c.source.Uid+`"`) {
 		return &sourcev1.ListSourcesResponse{Sources: []*sourcev1.Source{c.source}}, nil
 	}
 
 	return &sourcev1.ListSourcesResponse{}, nil
 }
 
-func (c *sourceClient) GetSource(_ context.Context, _ *sourcev1.GetSourceRequest, _ ...grpc.CallOption) (*sourcev1.GetSourceResponse, error) {
+func (c *sourceClient) GetSource(_ context.Context, req *sourcev1.GetSourceRequest, _ ...grpc.CallOption) (*sourcev1.GetSourceResponse, error) {
+	if req.GetName() != c.source.GetName() && req.GetName() != "sources/"+c.source.GetUid() {
+		return nil, status.Error(codes.NotFound, "source not found")
+	}
+
 	return &sourcev1.GetSourceResponse{Source: c.source}, nil
 }
 
@@ -44,11 +51,13 @@ func (c *sourceClient) ListSourceArtifacts(_ context.Context, _ *sourcev1.ListSo
 
 func (c *sourceClient) ListSourceVersions(_ context.Context, req *sourcev1.ListSourceVersionsRequest, _ ...grpc.CallOption) (*sourcev1.ListSourceVersionsResponse, error) {
 	c.asked = append(c.asked, req.Artifact)
+	c.listedOn = append(c.listedOn, req.GetName())
+
 	return &sourcev1.ListSourceVersionsResponse{Versions: c.versions}, nil
 }
 
 func sourceOf(kind sourcev1.Source_Kind, location string) *sourcev1.Source {
-	return &sourcev1.Source{Id: "src-000000000001", Name: "upstream", Kind: kind, Location: location, Status: sourcev1.Source_STATUS_READY}
+	return &sourcev1.Source{Uid: "src-000000000001", Name: "sources/upstream", Kind: kind, Location: location, Status: sourcev1.Source_READY}
 }
 
 // scripted is a command whose stdin is answered and whose session is
@@ -82,7 +91,7 @@ func scripted(t *testing.T, answers *string) (*cobra.Command, *bytes.Buffer) {
 // What is given is taken as is, and the artifact defaults to the
 // component's name everywhere but a git repository, whose root is empty.
 func TestThroughSourceTakesWhatIsGivenAsIs(t *testing.T) {
-	c := &sourceClient{source: sourceOf(sourcev1.Source_KIND_HELM_REPO, "https://charts.jetstack.io")}
+	c := &sourceClient{source: sourceOf(sourcev1.Source_HELM_REPO, "https://charts.jetstack.io")}
 	cmd, _ := scripted(t, nil)
 	got, err := throughSource(cmd, c, "upstream", "cert-manager", "", "v1.16.2")
 	require.NoError(t, err)
@@ -96,7 +105,7 @@ func TestThroughSourceTakesWhatIsGivenAsIs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "cert-manager", got.artifact, "--artifact wins over the name")
 
-	c = &sourceClient{source: sourceOf(sourcev1.Source_KIND_GIT, "https://github.com/acme/infra")}
+	c = &sourceClient{source: sourceOf(sourcev1.Source_GIT, "https://github.com/acme/infra")}
 	got, err = throughSource(cmd, c, "upstream", "vpc", "/modules/vpc/", "v2.1.0")
 	require.NoError(t, err)
 	assert.Equal(t, "modules/vpc", got.artifact)
@@ -110,8 +119,8 @@ func TestThroughSourceTakesWhatIsGivenAsIs(t *testing.T) {
 func TestThroughSourceRefusesWhatItCannotUse(t *testing.T) {
 	cmd, _ := scripted(t, nil)
 
-	needs := sourceOf(sourcev1.Source_KIND_HELM_REPO, "https://charts.jetstack.io")
-	needs.Status, needs.StatusReason = sourcev1.Source_STATUS_NEEDS_ATTENTION, "the credential no longer reaches it"
+	needs := sourceOf(sourcev1.Source_HELM_REPO, "https://charts.jetstack.io")
+	needs.Status, needs.StatusReason = sourcev1.Source_NEEDS_ATTENTION, "the credential no longer reaches it"
 	_, err := throughSource(cmd, &sourceClient{source: needs}, "upstream", "cert-manager", "", "v1")
 	require.EqualError(t, err, "source upstream needs attention: the credential no longer reaches it")
 	assert.Equal(t, cmderr.ExitError, cmderr.Code(err))
@@ -119,7 +128,7 @@ func TestThroughSourceRefusesWhatItCannotUse(t *testing.T) {
 	_, err = throughSource(cmd, &sourceClient{source: sourceOf(sourcev1.Source_KIND_UNSPECIFIED, "x")}, "upstream", "a", "", "1")
 	require.ErrorContains(t, err, "cannot import from")
 
-	miss := &sourceClient{source: sourceOf(sourcev1.Source_KIND_GIT, "x")}
+	miss := &sourceClient{source: sourceOf(sourcev1.Source_GIT, "x")}
 	_, err = throughSource(cmd, miss, "other", "infra", "", "v1")
 	require.EqualError(t, err, `source "other" not found`)
 	assert.Equal(t, "Sources: upstream", cmderr.Hint(err))
@@ -131,7 +140,7 @@ func TestThroughSourceRefusesWhatItCannotUse(t *testing.T) {
 func TestThroughSourceNeverGuessesTheVersion(t *testing.T) {
 	cmd, _ := scripted(t, nil)
 	helm := &sourceClient{
-		source:   sourceOf(sourcev1.Source_KIND_HELM_REPO, "https://charts.jetstack.io"),
+		source:   sourceOf(sourcev1.Source_HELM_REPO, "https://charts.jetstack.io"),
 		versions: []*sourcev1.SourceVersion{{Name: "v1.16.2"}, {Name: "v1.16.1"}},
 	}
 	_, err := throughSource(cmd, helm, "upstream", "cert-manager", "", "")
@@ -141,10 +150,10 @@ func TestThroughSourceNeverGuessesTheVersion(t *testing.T) {
 	assert.Equal(t, []string{"cert-manager"}, helm.asked)
 
 	git := &sourceClient{
-		source: sourceOf(sourcev1.Source_KIND_GIT, "https://github.com/acme/infra"),
+		source: sourceOf(sourcev1.Source_GIT, "https://github.com/acme/infra"),
 		versions: []*sourcev1.SourceVersion{
-			{Name: "v2.1.0", Kind: sourcev1.SourceVersion_KIND_VERSION, Commit: "0123456789abcdef"},
-			{Name: "main", Kind: sourcev1.SourceVersion_KIND_BRANCH, Commit: "fedcba9876543210"},
+			{Name: "v2.1.0", Kind: sourcev1.SourceVersion_VERSION, Commit: "0123456789abcdef"},
+			{Name: "main", Kind: sourcev1.SourceVersion_BRANCH, Commit: "fedcba9876543210"},
 		},
 	}
 	answers := "main\n"
@@ -159,4 +168,20 @@ func TestThroughSourceNeverGuessesTheVersion(t *testing.T) {
 	cmd, _ = scripted(t, &answers)
 	_, err = throughSource(cmd, git, "upstream", "vpc", "modules/vpc", "")
 	require.ErrorContains(t, err, "canceled")
+}
+
+// A source is read by its name and its versions listed on it; the import
+// carries the source's uid.
+func TestThroughSourceAddressesTheSourceByName(t *testing.T) {
+	cmd, _ := scripted(t, nil)
+	c := &sourceClient{source: sourceOf(sourcev1.Source_HELM_REPO, "https://charts.jetstack.io"), versions: []*sourcev1.SourceVersion{{Name: "v1"}}}
+
+	_, err := throughSource(cmd, c, "upstream", "cert-manager", "", "")
+	require.Error(t, err, "no terminal, so the version is refused with the list")
+	assert.Equal(t, []string{"sources/upstream"}, c.listedOn)
+
+	got, err := throughSource(cmd, c, "src-000000000001", "cert-manager", "", "v1")
+	require.NoError(t, err)
+	assert.Equal(t, "src-000000000001", got.sourceID, "a uid, as an origin remembers it, resolves too")
+	assert.Equal(t, "cert-manager v1 from upstream", got.label)
 }

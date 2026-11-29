@@ -9,11 +9,11 @@ import (
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	organizationv1 "go.admiral.io/sdk/proto/admiral/api/organization/v1"
-	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 )
 
 type StateCmd struct {
@@ -58,17 +58,12 @@ func workspace(ctx context.Context, c sdkclient.AdmiralClient, cmd *cobra.Comman
 		return "", "", err
 	}
 
-	envID, err := resolve.Environment(ctx, c.Environment(), c.Project(), appScope, name)
+	envName, err := resolve.Environment(ctx, c.Environment(), c.Project(), appScope, name)
 	if err != nil {
 		return "", "", err
 	}
 
-	env, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{EnvironmentId: envID})
-	if err != nil {
-		return "", "", err
-	}
-
-	app, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ProjectId: env.GetEnvironment().GetProjectId()})
+	env, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: envName})
 	if err != nil {
 		return "", "", err
 	}
@@ -78,7 +73,13 @@ func workspace(ctx context.Context, c sdkclient.AdmiralClient, cmd *cobra.Comman
 		return "", "", err
 	}
 
-	return organization.GetOrganization().GetSlug(), app.GetProject().GetName() + "_" + env.GetEnvironment().GetName() + "_" + component, nil
+	return names.Last(organization.GetOrganization().GetName()), workspaceName(env.GetEnvironment().GetName(), component), nil
+}
+
+// workspaceName is <project>_<environment>_<component>, from the slugs in
+// the environment's name.
+func workspaceName(env, component string) string {
+	return names.Segment(env, "projects") + "_" + names.Segment(env, "environments") + "_" + component
 }
 
 // asStruct lets the printer render a plain value like an API object.

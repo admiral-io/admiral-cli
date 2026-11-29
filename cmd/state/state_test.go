@@ -53,3 +53,9 @@ func TestAVersionRendersWithSnakeCaseFields(t *testing.T) {
 
 	assert.Equal(t, "job-1", fields["created_by"].GetStructValue().GetFields()["id"].GetStringValue())
 }
+
+// The workspace is built from the slugs in the environment's name, not the
+// name itself.
+func TestWorkspaceNameIsSlugs(t *testing.T) {
+	assert.Equal(t, "billing_prod_db", workspaceName("projects/billing/environments/prod", "db"))
+}

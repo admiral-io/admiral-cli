@@ -49,15 +49,14 @@ component's values can be carried to another environment.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			envID, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), appScope, name)
+			envName, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), appScope, name)
 			if err != nil {
 				return err
 			}
 
 			resp, err := c.Environment().GetEnvironmentComponentValues(cmd.Context(), &environmentv1.GetEnvironmentComponentValuesRequest{
-				EnvironmentId: envID,
-				Component:     comp,
-				Effective:     effective,
+				Name:      componentName(envName, comp),
+				Effective: effective,
 			})
 			if err != nil {
 				return err
@@ -68,29 +67,12 @@ component's values can be carried to another environment.`,
 				return p.PrintResource(resp, nil)
 			}
 
-			tree, err := valuesfile.DecodeJSON(resp.TreeJson)
+			text, err := valuesText(args[0], comp, resp, effective)
 			if err != nil {
 				return err
 			}
 
-			body, err := valuesfile.Encode(tree)
-			if err != nil {
-				return err
-			}
-
-			var b bytes.Buffer
-			fmt.Fprintf(&b, "# environment: %s\n# component: %s\n", args[0], comp)
-
-			if la := resp.LastApply; la != nil {
-				fmt.Fprintf(&b, "# applied by: %s %s\n", la.ChangeSetId, la.RevisionId)
-			}
-
-			if effective {
-				b.WriteString("# effective: every value the component receives\n")
-			}
-
-			b.Write(body)
-			_, err = p.Out().Write(b.Bytes())
+			_, err = p.Out().Write(text)
 
 			return err
 		},
@@ -102,4 +84,39 @@ component's values can be carried to another environment.`,
 	_ = cmd.Flags().MarkHidden("effective")
 
 	return cmd
+}
+
+// componentName is a live component's name in envName:
+// projects/p/environments/e/components/c.
+func componentName(envName, comp string) string {
+	return envName + "/components/" + comp
+}
+
+// valuesText is the values file 'env values' prints: a comment header, then
+// the tree as YAML.
+func valuesText(target, comp string, resp *environmentv1.GetEnvironmentComponentValuesResponse, effective bool) ([]byte, error) {
+	tree, err := valuesfile.DecodeJSON(resp.GetTreeJson())
+	if err != nil {
+		return nil, err
+	}
+
+	body, err := valuesfile.Encode(tree)
+	if err != nil {
+		return nil, err
+	}
+
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "# environment: %s\n# component: %s\n", target, comp)
+
+	if la := resp.GetLastApply(); la != nil {
+		fmt.Fprintf(&b, "# applied by: %s %s\n", la.GetChangeSetId(), la.GetRevisionId())
+	}
+
+	if effective {
+		b.WriteString("# effective: every value the component receives\n")
+	}
+
+	b.Write(body)
+
+	return b.Bytes(), nil
 }

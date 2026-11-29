@@ -22,20 +22,20 @@ import (
 func TestDescribeShowsTheChangeAndTheFailedRun(t *testing.T) {
 	ago := timestamppb.New(time.Now().Add(-10 * time.Hour))
 	cs := &changesetv1.ChangeSet{
-		Id: csID, Title: "admiral-platform 35bd16b", Status: changesetv1.ChangeSet_STATUS_OPEN,
+		Uid: csID, Title: "admiral-platform 35bd16b", Status: changesetv1.ChangeSet_OPEN,
 		HeadRevision: 1, CreatedAt: ago, LatestRunId: "run-7zd93c9p4qer",
 	}
 	sec := csSections{
 		where: "admiral-platform/dev",
 		diff: &changesetv1.DiffChangeSetResponse{Revision: 1, Components: []*changesetv1.ComponentDiff{{
-			Component: "admiral-platform", Action: changesetv1.EntryAction_ENTRY_ACTION_UPDATE,
+			Component: "admiral-platform", Action: changesetv1.EntryAction_UPDATE,
 			OldVersion: &changesetv1.VersionRef{Digest: "sha256:ced3cf345b3c0000"},
 			NewVersion: &changesetv1.VersionRef{Digest: "sha256:ced3cf345b3c0000"},
 			Paths: []*changesetv1.PathDiff{{
 				DisplayPath: "image.tag", BeforePresent: true, BeforeJson: `"cea12b5"`, AfterPresent: true, AfterJson: `"35bd16b"`,
 			}},
 		}}},
-		runs: []*runv1.Run{{Id: "run-7zd93c9p4qer", Status: runv1.Run_STATUS_FAILED, CreatedAt: ago}},
+		runs: []*runv1.Run{{Uid: "run-7zd93c9p4qer", Status: runv1.Run_FAILED, CreatedAt: ago}},
 	}
 
 	var b bytes.Buffer
@@ -67,11 +67,11 @@ func TestChangesInBriefCountsWhatItCannotFit(t *testing.T) {
 
 // A section the credential cannot read is unavailable; the rest still shows.
 func TestDescribeWithoutItsRunsStillShowsTheChange(t *testing.T) {
-	cs := &changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_STATUS_OPEN, LatestRunId: "run-000000000001"}
+	cs := &changesetv1.ChangeSet{Uid: csID, Status: changesetv1.ChangeSet_OPEN, LatestRunId: "run-000000000001"}
 	sec := csSections{
 		where: "shop/prod",
 		diff: &changesetv1.DiffChangeSetResponse{Components: []*changesetv1.ComponentDiff{{
-			Component: "api", Action: changesetv1.EntryAction_ENTRY_ACTION_CREATE,
+			Component: "api", Action: changesetv1.EntryAction_CREATE,
 		}}},
 		runsErr: status.Error(codes.PermissionDenied, "needs run:read"),
 	}
@@ -86,13 +86,14 @@ func TestDescribeWithoutItsRunsStillShowsTheChange(t *testing.T) {
 	assert.Contains(t, out, cmderr.ScopeHint)
 }
 
-// The platform lists runs only within an environment, so describe names the
-// changeset's environment along with the changeset.
+// Describe lists a changeset's runs under its environment's name, filtered
+// by its uid in AIP-160.
 func TestDescribeListsRunsWithinTheChangesetsEnvironment(t *testing.T) {
-	f, err := changeSetRunsFilter(&changesetv1.ChangeSet{Id: csID, EnvironmentId: "env-dcd44upzgg4z"})
-	require.NoError(t, err)
-	assert.Equal(t, "field['environment_id'] = 'env-dcd44upzgg4z' AND field['change_set_id'] = '"+csID+"'", f)
+	req := changeSetRunsRequest(&changesetv1.ChangeSet{Uid: csID, Name: "projects/shop/environments/prod/changesets/" + csID})
+	assert.Equal(t, "projects/shop/environments/prod", req.GetParent())
+	assert.Equal(t, `change_set_id = "`+csID+`"`, req.GetFilter())
+	assert.Equal(t, "shop/prod", environmentPath(&changesetv1.ChangeSet{Name: "projects/shop/environments/prod/changesets/" + csID}))
 
-	hints := nextSteps(&changesetv1.ChangeSet{Id: csID}, nil, csSections{where: "shop/prod", moreRuns: true})
+	hints := nextSteps(&changesetv1.ChangeSet{Uid: csID}, nil, csSections{where: "shop/prod", moreRuns: true})
 	assert.Contains(t, hints, "Showing the 5 most recent runs. To list them all, run: admiral run list shop/prod --changeset "+csID)
 }

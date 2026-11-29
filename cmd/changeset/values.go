@@ -11,6 +11,7 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/valuesfile"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
@@ -76,18 +77,18 @@ uploaded.`,
 					return err
 				}
 
-				c, csID, err := dial(cmd, opts, ref)
+				c, csName, err := dial(cmd, opts, ref)
 				if err != nil {
 					return err
 				}
 				defer c.Close() //nolint:errcheck
 				// A project/environment is only known to be the file's changeset once
 				// it resolves; an ID was compared before signing in.
-				if csID != fromCS {
+				if csID := names.Last(csName); csID != fromCS {
 					return cmderr.Usage("%s was downloaded from changeset %s, not %s (%s)", valuesPath, fromCS, csID, ref)
 				}
 
-				return send(cmd, opts, c, csID, &rev, po, upload)
+				return send(cmd, opts, c, csName, &rev, po, upload)
 			}
 
 			if po.plan || cmd.Flags().Changed("no-wait") || cmd.Flags().Changed("wait-timeout") {
@@ -95,16 +96,17 @@ uploaded.`,
 					"--plan applies to an upload with --values")
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
+			csID := names.Last(csName)
+
 			resp, err := c.ChangeSet().GetComponentValues(cmd.Context(), &changesetv1.GetComponentValuesRequest{
-				ChangeSetId: csID,
-				Component:   comp,
-				Effective:   effective,
+				Name:      csName + "/components/" + comp,
+				Effective: effective,
 			})
 			if err != nil {
 				return err
@@ -169,8 +171,8 @@ func uploadEdit(stderr io.Writer, path string, ref changeSetRef, comp string, da
 			"%s has no changeset, component and revision header", path)
 	}
 
-	if ref.id != "" && fromCS != ref.id {
-		return nil, 0, "", cmderr.Usage("%s was downloaded from changeset %s, not %s", path, fromCS, ref.id)
+	if id := names.Last(ref.id); ref.id != "" && fromCS != id {
+		return nil, 0, "", cmderr.Usage("%s was downloaded from changeset %s, not %s", path, fromCS, id)
 	}
 
 	if fromComp != comp {
@@ -221,10 +223,10 @@ func headerNames(data []byte) (changeSet, component string) {
 
 // layerLabels name each layer as the long help does.
 var layerLabels = map[changesetv1.ValueSource_Origin]string{
-	changesetv1.ValueSource_ORIGIN_COMPONENT_DEFAULT: "component default",
-	changesetv1.ValueSource_ORIGIN_BASELINE:          "baseline",
-	changesetv1.ValueSource_ORIGIN_ENVIRONMENT:       "environment",
-	changesetv1.ValueSource_ORIGIN_CHANGE_SET:        "changeset",
+	changesetv1.ValueSource_COMPONENT_DEFAULT: "component default",
+	changesetv1.ValueSource_BASELINE:          "baseline",
+	changesetv1.ValueSource_ENVIRONMENT:       "environment",
+	changesetv1.ValueSource_CHANGE_SET:        "changeset",
 }
 
 // renderEffective writes the effective tree with each value labeled by its
@@ -233,8 +235,8 @@ func renderEffective(tree map[string]any, csID, comp string, sources []*changese
 	labels := map[string]string{}
 
 	for _, src := range sources {
-		keys := make([]string, 0, len(src.GetPath()))
-		for _, seg := range src.GetPath() {
+		keys := make([]string, 0, len(src.GetPathSegments()))
+		for _, seg := range src.GetPathSegments() {
 			keys = append(keys, seg.GetKey())
 		}
 

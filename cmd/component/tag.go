@@ -46,22 +46,24 @@ the version's full sha256, as printed by publish or 'version list -o wide'.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			componentID, err := resolve.Component(cmd.Context(), c.Registry(), name)
+			comp, err := resolve.Component(cmd.Context(), c.Registry(), name)
 			if err != nil {
 				return err
 			}
 
+			name = last(comp.GetName())
+
 			resp, err := c.Registry().SetTag(cmd.Context(), &registryv1.SetTagRequest{
-				ComponentId: componentID, Name: tag, Digest: digest,
+				Name: comp.GetName() + "/tags/" + tag, Digest: digest,
 			})
 			if err != nil {
 				return err
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
-			output.Writef(p.Err(), "Tagged %s:%s -> %s\n", name, resp.Tag.Name, shortDigest(resp.Tag.Digest))
+			output.Writef(p.Err(), "Tagged %s:%s -> %s\n", name, last(resp.GetTag().GetName()), shortDigest(resp.Tag.Digest))
 
-			return p.PrintOne(resp.Tag, name+":"+resp.Tag.Name, tagTable.Render(p, resp.Tag))
+			return p.PrintOne(resp.Tag, name+":"+last(resp.GetTag().GetName()), tagTable.Render(p, resp.Tag))
 		},
 	}
 

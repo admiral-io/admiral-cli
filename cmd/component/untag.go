@@ -53,17 +53,19 @@ what makes it a release.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			componentID, err := resolve.Component(cmd.Context(), c.Registry(), name)
+			comp, err := resolve.Component(cmd.Context(), c.Registry(), name)
 			if err != nil {
 				return err
 			}
+
+			name = last(comp.GetName())
 
 			if err := input.Confirm(cmd, yes, fmt.Sprintf("Remove tag %s:%s", name, tag)); err != nil {
 				return err
 			}
 
 			if _, err := c.Registry().DeleteTag(cmd.Context(), &registryv1.DeleteTagRequest{
-				ComponentId: componentID, Name: tag,
+				Name: comp.GetName() + "/tags/" + tag,
 			}); err != nil {
 				return err
 			}

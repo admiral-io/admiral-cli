@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -14,13 +15,22 @@ import (
 )
 
 var runTable = output.Table[*runv1.Run]{
-	{Header: "ID", Cell: func(r *runv1.Run) string { return r.GetId() }},
+	{Header: "ID", Cell: func(r *runv1.Run) string { return r.GetUid() }},
 	{Header: "STATUS", Cell: describeStatus},
 	{Header: "SOURCE", Cell: source},
 	{Header: "CHANGES", Cell: func(r *runv1.Run) string { return changeSummary(r.GetPlan().GetComponents()) }},
 	{Header: "AGE", Cell: func(r *runv1.Run) string { return output.FormatAge(r.GetCreatedAt()) }},
-	{Header: "ENVIRONMENT", Wide: true, Cell: func(r *runv1.Run) string { return r.GetEnvironmentId() }},
+	{Header: "ENVIRONMENT", Wide: true, Cell: environment},
 	{Header: "CREATED BY", Wide: true, Cell: func(r *runv1.Run) string { return output.FormatActor(r.GetCreatedBy()) }},
+}
+
+// environment is the run's project/environment, as a user types it.
+func environment(r *runv1.Run) string {
+	if p := names.EnvPath(r.GetName()); p != "" {
+		return p
+	}
+
+	return r.GetEnvironmentId()
 }
 
 func source(r *runv1.Run) string {
@@ -50,17 +60,17 @@ func changeSummary(cs []*agentv1.ComponentPlan) string {
 
 		for _, rc := range c.GetChanges() {
 			switch rc.GetAction() {
-			case agentv1.ResourceChange_ACTION_CREATE:
+			case agentv1.ResourceChange_CREATE:
 				add++
-			case agentv1.ResourceChange_ACTION_UPDATE:
+			case agentv1.ResourceChange_UPDATE:
 				change++
-			case agentv1.ResourceChange_ACTION_REPLACE:
+			case agentv1.ResourceChange_REPLACE:
 				replace++
-			case agentv1.ResourceChange_ACTION_DESTROY:
+			case agentv1.ResourceChange_DESTROY:
 				destroy++
-			case agentv1.ResourceChange_ACTION_TAKE_OVER:
+			case agentv1.ResourceChange_TAKE_OVER:
 				takeOver++
-			case agentv1.ResourceChange_ACTION_ORPHAN:
+			case agentv1.ResourceChange_ORPHAN:
 				orphan++
 			}
 		}
@@ -85,7 +95,7 @@ func changeSummary(cs []*agentv1.ComponentPlan) string {
 // deferredSummary is "planned after network applies".
 func deferredSummary(c *agentv1.ComponentPlan) string {
 	var waits []string
-	for _, w := range c.GetDeferred().GetWaitsFor() {
+	for _, w := range c.GetDeferred().GetPendingInputs() {
 		if !slices.Contains(waits, w.GetComponent()) {
 			waits = append(waits, w.GetComponent())
 		}
@@ -128,8 +138,8 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		d.Trailer(diff)
 	}
 
-	d.Field("ID", r.GetId())
-	d.Field("Environment", r.GetEnvironmentId())
+	d.Field("ID", r.GetUid())
+	d.Field("Environment", environment(r))
 
 	if r.GetRevisionId() != "" {
 		d.Field("Changeset", ChangeSetLabel(r.GetChangeSetId(), title))
@@ -151,8 +161,8 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		d.Section("Plan", func(b *output.Block) {
 			b.Field("Digest", plan.GetPlanDigest())
 
-			if plan.GetMessage() != "" {
-				b.Field("Message", plan.GetMessage())
+			if plan.GetStatusReason() != "" {
+				b.Field("Message", plan.GetStatusReason())
 			}
 
 			if len(plan.GetComponents()) > 0 {
@@ -185,8 +195,8 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 				b.Field("Generation", strconv.FormatInt(apply.GetGeneration(), 10))
 			}
 
-			if apply.GetMessage() != "" {
-				b.Field("Message", apply.GetMessage())
+			if apply.GetStatusReason() != "" {
+				b.Field("Message", apply.GetStatusReason())
 			}
 
 			if apply.GetAcceptedBy() != nil {
@@ -202,18 +212,18 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 
 				// What the apply planned itself replaces the deferral it was
 				// reviewed as.
-				for _, c := range apply.GetPlanned() {
+				for _, c := range apply.GetPlannedComponents() {
 					planned[c.GetComponent()] = c
 				}
 
 				rows := make([][]string, 0, len(apply.GetComponents()))
 				for _, c := range apply.GetComponents() {
 					changes := ""
-					if pc := planned[c.GetComponent()]; pc != nil && c.GetStatus() == runv1.ComponentApply_STATUS_SUCCEEDED {
+					if pc := planned[c.GetComponent()]; pc != nil && c.GetStatus() == runv1.ComponentApply_SUCCEEDED {
 						changes = changeSummary([]*agentv1.ComponentPlan{pc})
 					}
 
-					rows = append(rows, []string{c.GetComponent(), output.FormatEnumKebab(c.GetStatus()), changes, c.GetMessage()})
+					rows = append(rows, []string{c.GetComponent(), output.FormatEnumKebab(c.GetStatus()), changes, c.GetStatusReason()})
 				}
 
 				b.Table([]string{"Component", "Status", "Changes", "Message"}, rows)
@@ -225,24 +235,24 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 
 	// The counts say how much changes; the diff says what.
 	if !diffShown && changeSummary(r.GetPlan().GetComponents()) != "" {
-		d.Hint("To see the changes, run: admiral run diff " + r.GetId())
+		d.Hint("To see the changes, run: admiral run diff " + r.GetUid())
 	}
 
 	switch r.GetStatus() {
-	case runv1.Run_STATUS_PLANNED:
+	case runv1.Run_PLANNED:
 		for _, h := range nextSteps(r) {
 			d.Hint(h)
 		}
-	case runv1.Run_STATUS_FAILED:
+	case runv1.Run_FAILED:
 		if r.GetApply() == nil {
-			d.Hint("To see why the plan failed, run: admiral run diff " + r.GetId())
+			d.Hint("To see why the plan failed, run: admiral run diff " + r.GetUid())
 		}
 
-		d.Hint("To see the agent's output, run: admiral run logs " + r.GetId())
-	case runv1.Run_STATUS_UNKNOWN:
+		d.Hint("To see the agent's output, run: admiral run logs " + r.GetUid())
+	case runv1.Run_UNKNOWN:
 		d.Hint("Its apply never reported, so what it changed is unknown.")
-		d.Hint(UnknownHint(r.GetChangeSetId(), r.GetId()))
-	case runv1.Run_STATUS_UNHEALTHY:
+		d.Hint(UnknownHint(r.GetChangeSetId(), r.GetUid()))
+	case runv1.Run_UNHEALTHY:
 		d.Hint("It wrote everything and nothing is held, but a component did not become healthy.")
 		d.Hint(UnhealthyHint(r))
 	}
@@ -253,7 +263,7 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 // nextSteps says how to act on a planned run: through its changeset when it
 // has one, approving first only when the environment asks for approvals.
 func nextSteps(r *runv1.Run) []string {
-	verb, target := "admiral run", r.GetId()
+	verb, target := "admiral run", r.GetUid()
 	if r.GetChangeSetId() != "" {
 		verb, target = "admiral changeset", r.GetChangeSetId()
 	}

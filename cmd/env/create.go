@@ -6,6 +6,7 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -65,12 +66,12 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			resolvedAppID, err := resolve.Project(cmd.Context(), c.Project(), app)
+			project, err := resolve.Project(cmd.Context(), c.Project(), app)
 			if err != nil {
 				return err
 			}
 
-			e := &environmentv1.Environment{Name: name, Description: description, Labels: labels}
+			e := &environmentv1.Environment{Description: description, Labels: labels}
 			if _, err := target.apply(cmd.Context(), cmd, c.Agent(), e); err != nil {
 				return err
 			}
@@ -83,7 +84,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 				return err
 			}
 
-			req := &environmentv1.CreateEnvironmentRequest{ProjectId: resolvedAppID, Environment: e}
+			req := createRequest(project, name, e)
 
 			resp, err := c.Environment().CreateEnvironment(cmd.Context(), req)
 			if err != nil {
@@ -92,7 +93,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Environment, resp.Environment.Name, envTable.Render(p, resp.Environment))
+			return p.PrintOne(resp.Environment, names.Last(resp.Environment.GetName()), envTable.Render(p, resp.Environment))
 		},
 	}
 
@@ -105,4 +106,10 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 	track.register(cmd)
 
 	return cmd
+}
+
+// createRequest creates e as project/slug: the slug is the environment id,
+// and e carries no name of its own.
+func createRequest(project, slug string, e *environmentv1.Environment) *environmentv1.CreateEnvironmentRequest {
+	return &environmentv1.CreateEnvironmentRequest{Parent: project, EnvironmentId: slug, Environment: e}
 }

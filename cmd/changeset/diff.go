@@ -11,6 +11,7 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 )
@@ -34,13 +35,15 @@ component's contract violations.`,
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
-			resp, err := c.ChangeSet().DiffChangeSet(cmd.Context(), &changesetv1.DiffChangeSetRequest{ChangeSetId: csID})
+			csID := names.Last(csName)
+
+			resp, err := c.ChangeSet().DiffChangeSet(cmd.Context(), &changesetv1.DiffChangeSetRequest{Name: csName})
 			if err != nil {
 				return err
 			}
@@ -59,10 +62,10 @@ component's contract violations.`,
 }
 
 var actionMark = map[changesetv1.EntryAction]string{
-	changesetv1.EntryAction_ENTRY_ACTION_CREATE:  "+",
-	changesetv1.EntryAction_ENTRY_ACTION_UPDATE:  "~",
-	changesetv1.EntryAction_ENTRY_ACTION_DESTROY: "-",
-	changesetv1.EntryAction_ENTRY_ACTION_ORPHAN:  "-",
+	changesetv1.EntryAction_CREATE:  "+",
+	changesetv1.EntryAction_UPDATE:  "~",
+	changesetv1.EntryAction_DESTROY: "-",
+	changesetv1.EntryAction_ORPHAN:  "-",
 }
 
 func writeDiff(w io.Writer, csID string, d *changesetv1.DiffChangeSetResponse) {

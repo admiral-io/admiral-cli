@@ -75,7 +75,7 @@ func (m *saClient) GetServiceAccount(_ context.Context, req *serviceaccountv1.Ge
 		return nil, m.err
 	}
 
-	if req.GetServiceAccountId() != m.sa.GetId() {
+	if req.GetName() != "serviceAccounts/"+m.sa.GetUid() {
 		return nil, assert.AnError
 	}
 
@@ -112,7 +112,7 @@ func create(t *testing.T, kind agentv1.Agent_Kind, expires time.Time) (string, *
 	t.Helper()
 
 	agents := &agentClient{resp: &agentv1.CreateAgentResponse{
-		Agent:         &agentv1.Agent{Id: agentID, Name: "dev", Kind: kind, ServiceAccountId: saID, Health: agentv1.Agent_HEALTH_NEW},
+		Agent:         &agentv1.Agent{Uid: agentID, Name: "agents/dev", Kind: kind, ServiceAccountId: saID, Health: agentv1.Agent_NEW},
 		EnrollmentKey: &agentv1.EnrollmentKey{Secret: keyText, ExpiresAt: timestamppb.New(expires)},
 	}}
 	cmd := &cobra.Command{}
@@ -121,7 +121,7 @@ func create(t *testing.T, kind agentv1.Agent_Kind, expires time.Time) (string, *
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 
-	req := &agentv1.CreateAgentRequest{Agent: &agentv1.Agent{Name: "dev", Kind: kind}}
+	req := &agentv1.CreateAgentRequest{AgentId: "dev", Agent: &agentv1.Agent{Kind: kind}}
 	require.NoError(t, createAgent(cmd, &fakeClient{agents: agents}, output.FormatTable, req))
 
 	return out.String(), agents
@@ -132,9 +132,9 @@ func create(t *testing.T, kind agentv1.Agent_Kind, expires time.Time) (string, *
 // the server address and the image to the chart.
 func TestCreatePrintsTheKeyAndTheInstall(t *testing.T) {
 	expires := time.Date(2026, 10, 14, 18, 7, 0, 0, time.UTC)
-	out, agents := create(t, agentv1.Agent_KIND_KUBERNETES, expires)
+	out, agents := create(t, agentv1.Agent_KUBERNETES, expires)
 
-	assert.Equal(t, agentv1.Agent_KIND_KUBERNETES, agents.req.GetAgent().GetKind())
+	assert.Equal(t, agentv1.Agent_KUBERNETES, agents.req.GetAgent().GetKind())
 	assert.Contains(t, out, "Agent "+agentID+" created.")
 	assert.Contains(t, out, "expires "+output.FormatDescribeTime(timestamppb.New(expires))+"):\n"+keyText+"\n")
 	assert.Contains(t, out, "helm install admiral-k8s-agent-dev oci://ghcr.io/admiral-io/admiral-helm/admiral-k8s-agent \\\n")
@@ -150,14 +150,14 @@ func TestCreatePrintsTheKeyAndTheInstall(t *testing.T) {
 	}
 
 	later := expires.Add(3 * time.Hour)
-	out, _ = create(t, agentv1.Agent_KIND_KUBERNETES, later)
+	out, _ = create(t, agentv1.Agent_KUBERNETES, later)
 	assert.Contains(t, out, "expires "+output.FormatDescribeTime(timestamppb.New(later)))
 }
 
 // An infra agent installs from its own chart, under a release whose name
 // makes the subject it enrolls with.
 func TestCreateInfraPrintsItsOwnChart(t *testing.T) {
-	out, _ := create(t, agentv1.Agent_KIND_INFRA, time.Now().Add(time.Hour))
+	out, _ := create(t, agentv1.Agent_INFRA, time.Now().Add(time.Hour))
 	assert.Contains(t, out, "Agent "+agentID+" created.")
 	assert.Contains(t, out, "helm install admiral-infra-agent-dev oci://ghcr.io/admiral-io/admiral-helm/admiral-infra-agent \\\n")
 	assert.Contains(t, out, "create secret generic admiral-infra-agent-dev-enrollment \\\n    --from-literal=key="+keyText+"\n")
@@ -167,7 +167,7 @@ func TestCreateInfraPrintsItsOwnChart(t *testing.T) {
 func describeErr(sas *saClient) (string, error) {
 	var w bytes.Buffer
 
-	a := &agentv1.Agent{Id: agentID, ServiceAccountId: saID}
+	a := &agentv1.Agent{Uid: agentID, ServiceAccountId: saID}
 
 	d := output.NewDescribe()
 	if _, err := addServiceAccount(context.Background(), d, &fakeClient{sas: sas}, a); err != nil {
@@ -202,14 +202,14 @@ func TestGetWithoutServiceAccountRead(t *testing.T) {
 }
 
 func TestGetShowsEnrollment(t *testing.T) {
-	out := describe(t, &serviceaccountv1.ServiceAccount{Id: saID, AgentId: agentID})
+	out := describe(t, &serviceaccountv1.ServiceAccount{Uid: saID, AgentId: agentID})
 	assert.Contains(t, out, saID)
 	assert.Regexp(t, `Enrolled:\s+not enrolled`, out)
 	assert.NotContains(t, out, "Subject")
 
 	subject := "system:serviceaccount:admiral-system:admiral-k8s-agent-dev"
 	out = describe(t, &serviceaccountv1.ServiceAccount{
-		Id: saID, AgentId: agentID, IssuerId: "iss-9c2k4m7x1q0p", Subject: subject,
+		Uid: saID, AgentId: agentID, IssuerId: "iss-9c2k4m7x1q0p", Subject: subject,
 		EnrolledAt: timestamppb.New(time.Date(2026, 10, 14, 17, 10, 0, 0, time.UTC)),
 	})
 	assert.NotContains(t, out, "not enrolled")
@@ -224,4 +224,10 @@ func TestLastSeen(t *testing.T) {
 	assert.Equal(t, "never", lastSeen(&agentv1.Agent{Report: &agentv1.AgentReport{AgentVersion: "0.4.2"}}))
 	a := &agentv1.Agent{Report: &agentv1.AgentReport{ReportedAt: timestamppb.New(time.Now().Add(-3 * time.Hour))}}
 	assert.Equal(t, "3h ago", lastSeen(a))
+}
+
+// A grant shows its target the way 'agent grant' takes it.
+func TestGrantTargetUsesTheTypedSyntax(t *testing.T) {
+	assert.Equal(t, "project:prj-7q2k9m4x8p1c", grantTarget(&agentv1.AgentGrant{Target: &agentv1.AgentGrant_ProjectId{ProjectId: "prj-7q2k9m4x8p1c"}}))
+	assert.Equal(t, "org", grantTarget(&agentv1.AgentGrant{Target: &agentv1.AgentGrant_Organization_{Organization: &agentv1.AgentGrant_Organization{}}}))
 }

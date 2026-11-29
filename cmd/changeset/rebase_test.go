@@ -11,7 +11,7 @@ import (
 )
 
 func valueConflict(path ...string) *changesetv1.Conflict {
-	return &changesetv1.Conflict{Component: "api", Kind: changesetv1.Conflict_KIND_VALUE, Path: pathSegments(path),
+	return &changesetv1.Conflict{Component: "api", Kind: changesetv1.Conflict_VALUE, PathSegments: pathSegments(path),
 		ChangeSetValueJson: `"1.5"`, EnvironmentValueJson: `"1.4"`, EnvironmentChangeSetId: "cs-aaaaaaaaaaaa"}
 }
 
@@ -20,8 +20,8 @@ func valueConflict(path ...string) *changesetv1.Conflict {
 func TestRebaseResolvesEachConflictByItsFlag(t *testing.T) {
 	conflicts := []*changesetv1.Conflict{
 		valueConflict("image", "tag"),
-		{Component: "web", Kind: changesetv1.Conflict_KIND_VERSION},
-		{Component: "worker", Kind: changesetv1.Conflict_KIND_REMOVED},
+		{Component: "web", Kind: changesetv1.Conflict_VERSION},
+		{Component: "worker", Kind: changesetv1.Conflict_REMOVED},
 	}
 	keeps, err := parseKeeps([]string{"api.image.tag"}, []string{"web", "worker"})
 	require.NoError(t, err)
@@ -29,11 +29,11 @@ func TestRebaseResolvesEachConflictByItsFlag(t *testing.T) {
 	got, err := resolveConflicts(csID, conflicts, keeps)
 	require.NoError(t, err)
 	require.Len(t, got, 3)
-	assert.Equal(t, changesetv1.Resolution_KEEP_CHANGE_SET, got[0].Keep)
-	assert.Equal(t, []string{"image", "tag"}, keys(got[0].Path))
-	assert.Equal(t, changesetv1.Conflict_KIND_VERSION, got[1].Kind)
-	assert.Equal(t, changesetv1.Resolution_KEEP_ENVIRONMENT, got[1].Keep)
-	assert.Equal(t, changesetv1.Conflict_KIND_REMOVED, got[2].Kind)
+	assert.Equal(t, changesetv1.Resolution_CHANGE_SET, got[0].Keep)
+	assert.Equal(t, []string{"image", "tag"}, keys(got[0].PathSegments))
+	assert.Equal(t, changesetv1.Conflict_VERSION, got[1].Kind)
+	assert.Equal(t, changesetv1.Resolution_ENVIRONMENT, got[1].Keep)
+	assert.Equal(t, changesetv1.Conflict_REMOVED, got[2].Kind)
 }
 
 // An unresolved conflict is listed with the flags that settle it, before
@@ -63,7 +63,7 @@ func TestRebaseRefusesAFlagThatNamesNoConflict(t *testing.T) {
 func TestRebaseKeepsARemovalOnlyForTheEnvironment(t *testing.T) {
 	keeps, err := parseKeeps([]string{"worker"}, nil)
 	require.NoError(t, err)
-	_, err = resolveConflicts(csID, []*changesetv1.Conflict{{Component: "worker", Kind: changesetv1.Conflict_KIND_REMOVED}}, keeps)
+	_, err = resolveConflicts(csID, []*changesetv1.Conflict{{Component: "worker", Kind: changesetv1.Conflict_REMOVED}}, keeps)
 	requireUsage(t, err, "only --keep-environment worker resolves it")
 }
 

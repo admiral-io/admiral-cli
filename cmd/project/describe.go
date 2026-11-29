@@ -10,8 +10,8 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
-	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
@@ -24,7 +24,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "describe <name>",
 		Short:             "Show everything about a project",
-		Long:              "Show the project's identity, each environment with what runs there and its last apply, and its most recent runs.\n\ndescribe is a human view. Use 'app get -o json' for the raw record.",
+		Long:              "Show the project's identity, each environment with what runs there and its last apply, and its most recent runs.\n\ndescribe is a human view. Use 'project get -o json' for the raw record.",
 		Example:           "  # Show a project, its environments, and recent runs\n  admiral project describe billing-api",
 		Aliases:           []string{"desc"},
 		Args:              flags.ExactArgs(1),
@@ -38,58 +38,31 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 
 			ctx := cmd.Context()
 
-			id, err := resolve.Project(ctx, c.Project(), args[0])
+			name, err := resolve.Project(ctx, c.Project(), args[0])
 			if err != nil {
 				return err
 			}
 
-			resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ProjectId: id})
+			resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
 			if err != nil {
 				return err
 			}
 
-			a := resp.Project
+			a := resp.GetProject()
+			slug := names.Last(a.GetName())
 
-			envs, envErr := c.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{ProjectId: &id, PageSize: 100})
+			envs, envErr := c.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{Parent: a.GetName(), PageSize: 100})
 
-			// Runs are listed per environment, so the app's runs are those
-			// of its environments.
-			envNames := map[string]string{}
+			// The project's runs and components, across its environments.
+			runs, runErr := c.Run().ListRuns(ctx, &runv1.ListRunsRequest{Parent: names.Environment(slug, names.Any), PageSize: 5})
 
-			runs, runErr := &runv1.ListRunsResponse{}, envErr
-			if envErr == nil && len(envs.Environments) > 0 {
-				ids := make([]string, 0, len(envs.Environments))
-				for _, e := range envs.Environments {
-					ids = append(ids, e.Id)
-					envNames[e.Id] = e.Name
-				}
+			var comps []*environmentv1.EnvironmentComponent
 
-				byEnv, err := filter.In("environment_id", ids)
-				if err != nil {
-					return err
-				}
-
-				runs, runErr = c.Run().ListRuns(ctx, &runv1.ListRunsRequest{Filter: byEnv, PageSize: 5})
-			}
-
-			// What runs in each environment, for its row below.
-			var (
-				comps   []*environmentv1.EnvironmentComponent
-				compErr error
-			)
-
-			for _, e := range envs.GetEnvironments() {
-				envID := e.Id
-
-				resp, err := c.Environment().ListEnvironmentComponents(ctx, &environmentv1.ListEnvironmentComponentsRequest{
-					EnvironmentId: &envID, PageSize: 100,
-				})
-				if err != nil {
-					compErr = err
-					break
-				}
-
-				comps = append(comps, resp.GetComponents()...)
+			compResp, compErr := c.Environment().ListEnvironmentComponents(ctx, &environmentv1.ListEnvironmentComponentsRequest{
+				Parent: names.Environment(slug, names.Any), PageSize: 100,
+			})
+			if compErr == nil {
+				comps = compResp.GetComponents()
 			}
 
 			refs := make([]*changesetv1.VersionRef, 0, len(comps))
@@ -100,8 +73,8 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 			tags := resolve.VersionTags(ctx, c.Registry(), refs)
 
 			d := output.NewDescribe()
-			d.Field("Name", a.Name)
-			d.Field("ID", a.Id)
+			d.Field("Name", slug)
+			d.Field("ID", a.GetUid())
 			d.Field("Description", a.Description)
 			d.Fields("Labels", output.LabelLines(a.Labels))
 			d.Field("Created", output.FormatDescribeTime(a.CreatedAt))
@@ -117,9 +90,10 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 			if runErr != nil {
 				d.Unavailable("Recent Runs", cmderr.Format(runErr))
 			} else {
-				runRows := make([][]string, 0, len(runs.Runs))
-				for _, r := range runs.Runs {
-					runRows = append(runRows, []string{r.Id, envNames[r.EnvironmentId], output.FormatEnum(r.Status), output.OrEmpty(r.ChangeSetId), output.FormatAge(r.CreatedAt)})
+				runRows := make([][]string, 0, len(runs.GetRuns()))
+				for _, r := range runs.GetRuns() {
+					runRows = append(runRows, []string{r.GetUid(), names.Segment(r.GetName(), "environments"), output.FormatEnum(r.GetStatus()),
+						output.OrEmpty(r.GetChangeSetId()), output.FormatAge(r.GetCreatedAt())})
 				}
 
 				d.Table("Recent Runs", []string{"ID", "Env", "Status", "Changeset", "Age"}, runRows)
@@ -131,7 +105,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintDescribe(d, "admiral project get "+a.Name)
+			return p.PrintDescribe(d, "admiral project get "+slug)
 		},
 	}
 
@@ -145,21 +119,23 @@ func environmentRows(envs []*environmentv1.Environment, comps []*environmentv1.E
 	tags map[string][]string, runs []*runv1.Run,
 ) [][]string {
 	byEnv := map[string][]string{}
+
 	for _, c := range comps {
-		byEnv[c.GetEnvironmentId()] = append(byEnv[c.GetEnvironmentId()], c.GetName()+" "+resolve.VersionLabel(c.GetVersion(), tags))
+		env := names.EnvironmentOf(c.GetName())
+		byEnv[env] = append(byEnv[env], names.Last(c.GetName())+" "+resolve.VersionLabel(c.GetVersion(), tags))
 	}
 
 	applying := map[string]bool{}
 
 	for _, r := range runs {
-		if r.GetStatus() == runv1.Run_STATUS_APPLYING {
-			applying[r.GetEnvironmentId()] = true
+		if r.GetStatus() == runv1.Run_APPLYING {
+			applying[names.EnvironmentOf(r.GetName())] = true
 		}
 	}
 
 	rows := make([][]string, 0, len(envs))
 	for _, e := range envs {
-		components := strings.Join(byEnv[e.Id], ", ")
+		components := strings.Join(byEnv[e.GetName()], ", ")
 		if compErr != nil {
 			components = "<unavailable>"
 		}
@@ -174,13 +150,13 @@ func environmentRows(envs []*environmentv1.Environment, comps []*environmentv1.E
 		switch {
 		case e.GetHold() != nil:
 			state = "held by " + e.GetHold().GetChangeSetId()
-		case applying[e.Id]:
+		case applying[e.GetName()]:
 			state = "applying"
 		case e.GetLastApply() != nil:
 			state = "applied"
 		}
 
-		rows = append(rows, []string{e.Name, components, last, state})
+		rows = append(rows, []string{names.Last(e.GetName()), components, last, state})
 	}
 
 	return rows

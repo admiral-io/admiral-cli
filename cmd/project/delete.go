@@ -9,6 +9,7 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
@@ -46,22 +47,13 @@ name to confirm, or pass --yes to skip the prompt.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Project(cmd.Context(), c.Project(), args[0])
+			full, err := resolve.Project(cmd.Context(), c.Project(), args[0])
 			if err != nil {
 				return err
 			}
 
-			// The confirmation is typed by name. Given an ID, look the name
-			// up so the user is not asked to type an id.
-			name := args[0]
-			if resolve.IsID("prj", name) {
-				resp, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{ProjectId: id})
-				if err != nil {
-					return err
-				}
-
-				name = resp.Project.Name
-			}
+			// The confirmation is typed by name, never by uid.
+			name := names.Last(full)
 
 			prompt := fmt.Sprintf("Deleting %s is not reversible.", name)
 			if err := input.ConfirmName(cmd, yes, prompt, name); err != nil {
@@ -69,7 +61,7 @@ name to confirm, or pass --yes to skip the prompt.`,
 			}
 
 			if _, err := c.Project().DeleteProject(cmd.Context(), &projectv1.DeleteProjectRequest{
-				ProjectId: id,
+				Name: full,
 			}); err != nil {
 				return err
 			}

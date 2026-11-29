@@ -43,7 +43,7 @@ func TestFullDiffShowsTheWholeResourceWithItsChangeMarked(t *testing.T) {
 		}
 	}
 	d := &agentv1.PlanDiff{Resources: []*agentv1.ResourceDiff{{
-		Component: "api", Action: agentv1.ResourceChange_ACTION_UPDATE, Resource: k8sRef("Deployment", "api"),
+		Component: "api", Action: agentv1.ResourceChange_UPDATE, Resource: k8sRef("Deployment", "api"),
 		Before: value(t, deployment("35bd16b")), After: value(t, deployment("15df5e1")),
 	}}}
 
@@ -73,16 +73,16 @@ func TestFullDiffShowsTheWholeResourceWithItsChangeMarked(t *testing.T) {
 func TestFullDiffMarksCreatesDeletesAndWhatItCannotShow(t *testing.T) {
 	d := &agentv1.PlanDiff{Resources: []*agentv1.ResourceDiff{
 		{
-			Component: "api", Action: agentv1.ResourceChange_ACTION_CREATE, Resource: k8sRef("Secret", "creds"),
+			Component: "api", Action: agentv1.ResourceChange_CREATE, Resource: k8sRef("Secret", "creds"),
 			After:          value(t, map[string]any{"kind": "Secret", "data": map[string]any{"password": nil}}),
 			SensitivePaths: []*agentv1.SensitivePath{{Path: keyPath("data", "password"), Changed: true}},
 		},
 		{
-			Component: "api", Action: agentv1.ResourceChange_ACTION_DESTROY, Resource: k8sRef("ConfigMap", "old"),
+			Component: "api", Action: agentv1.ResourceChange_DESTROY, Resource: k8sRef("ConfigMap", "old"),
 			Before: value(t, map[string]any{"kind": "ConfigMap"}),
 		},
 		{
-			Component: "net", Action: agentv1.ResourceChange_ACTION_UPDATE,
+			Component: "net", Action: agentv1.ResourceChange_UPDATE,
 			Resource:     &agentv1.ResourceRef{Ref: &agentv1.ResourceRef_Terraform{Terraform: &agentv1.TerraformResourceRef{Address: "aws_s3_bucket.logs"}}},
 			Before:       value(t, map[string]any{"arn": "arn:aws:s3:::logs", "tags": map[string]any{"team": "a"}}),
 			After:        value(t, map[string]any{"arn": nil, "tags": map[string]any{"team": "b"}}),

@@ -13,6 +13,7 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	sdkclient "go.admiral.io/sdk/client"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
@@ -50,13 +51,15 @@ approved by it. The changeset's author cannot approve it.`,
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
-			cs, r, err := latestPlan(cmd.Context(), c, csID)
+			csID := names.Last(csName)
+
+			cs, r, err := latestPlan(cmd.Context(), c, csName)
 			if err != nil {
 				return err
 			}
@@ -70,12 +73,12 @@ approved by it. The changeset's author cannot approve it.`,
 			}
 
 			if _, err := c.Run().ApproveRun(cmd.Context(), &runv1.ApproveRunRequest{
-				RunId: r.GetId(), PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
+				Name: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
 			}); err != nil {
 				return runcmd.Refusal(err, "admiral changeset", csID)
 			}
 
-			output.Confirmed(cmd.ErrOrStderr(), "changeset", csID, "approved ("+r.GetId()+")")
+			output.Confirmed(cmd.ErrOrStderr(), "changeset", csID, "approved ("+r.GetUid()+")")
 
 			return nil
 		},
@@ -123,13 +126,15 @@ it failed or applied partway.`,
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
-			cs, r, err := latestPlan(cmd.Context(), c, csID)
+			csID := names.Last(csName)
+
+			cs, r, err := latestPlan(cmd.Context(), c, csName)
 			if err != nil {
 				return err
 			}
@@ -146,7 +151,7 @@ it failed or applied partway.`,
 			}
 
 			resp, err := c.Run().ApplyRun(cmd.Context(), &runv1.ApplyRunRequest{
-				RunId: r.GetId(), PlanDigest: r.GetPlan().GetPlanDigest(),
+				Name: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(),
 			})
 			if err != nil {
 				return runcmd.Refusal(err, "admiral changeset", csID)
@@ -182,8 +187,10 @@ it failed or applied partway.`,
 
 // latestPlan is the changeset and its latest run, which must hold a plan
 // waiting to be approved or applied.
-func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csID string) (*changesetv1.ChangeSet, *runv1.Run, error) {
-	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ChangeSetId: csID})
+func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (*changesetv1.ChangeSet, *runv1.Run, error) {
+	csID := names.Last(csName)
+
+	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: csName})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -199,25 +206,25 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csID string) (*c
 			"To plan it, run: admiral changeset plan "+csID)
 	}
 
-	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{RunId: cs.GetLatestRunId()})
+	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{Name: names.Run(cs.GetLatestRunId())})
 	if err != nil {
 		return nil, nil, err
 	}
 
 	r := run.GetRun()
 	switch r.GetStatus() {
-	case runv1.Run_STATUS_PLANNED:
+	case runv1.Run_PLANNED:
 		return cs, r, nil
-	case runv1.Run_STATUS_NO_CHANGES:
-		return nil, nil, fmt.Errorf("%s's latest plan (%s) found nothing to change", csID, r.GetId())
-	case runv1.Run_STATUS_PREPARING, runv1.Run_STATUS_QUEUED, runv1.Run_STATUS_PLANNING:
-		return nil, nil, cmderr.WithHint(fmt.Errorf("%s is still planning (%s)", csID, r.GetId()),
-			"Wait for it: 'admiral run describe "+r.GetId()+" --wait'.")
-	case runv1.Run_STATUS_FAILED:
-		return nil, nil, cmderr.WithHint(fmt.Errorf("%s's latest plan failed: %s", csID, r.GetPlan().GetMessage()),
+	case runv1.Run_NO_CHANGES:
+		return nil, nil, fmt.Errorf("%s's latest plan (%s) found nothing to change", csID, r.GetUid())
+	case runv1.Run_PREPARING, runv1.Run_QUEUED, runv1.Run_PLANNING:
+		return nil, nil, cmderr.WithHint(fmt.Errorf("%s is still planning (%s)", csID, r.GetUid()),
+			"Wait for it: 'admiral run describe "+r.GetUid()+" --wait'.")
+	case runv1.Run_FAILED:
+		return nil, nil, cmderr.WithHint(fmt.Errorf("%s's latest plan failed: %s", csID, r.GetPlan().GetStatusReason()),
 			"Fix the changeset and plan again: 'admiral changeset plan "+csID+"'.")
 	default:
-		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetId(),
+		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetUid(),
 			output.FormatEnumKebab(r.GetStatus()))
 	}
 }
@@ -226,12 +233,12 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csID string) (*c
 // changeset, whose, and its diff, shortened unless full. It goes to stderr
 // with the question; stdout stays the answer.
 func showPlan(ctx context.Context, w io.Writer, c sdkclient.AdmiralClient, cs *changesetv1.ChangeSet, r *runv1.Run, full bool) error {
-	diff, err := c.Run().GetRunPlanDiff(ctx, &runv1.GetRunPlanDiffRequest{RunId: r.GetId()})
+	diff, err := c.Run().GetRunPlanDiff(ctx, &runv1.GetRunPlanDiffRequest{Name: runName(r) + "/planDiff"})
 	if err != nil {
 		return err
 	}
 
-	output.Writef(w, "%s  %q  by %s  (%s)\n\n", cs.GetId(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()), r.GetId())
+	output.Writef(w, "%s  %q  by %s  (%s)\n\n", cs.GetUid(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()), r.GetUid())
 	writePlan(w, diff.GetDiff(), r, full)
 
 	return nil
@@ -244,5 +251,5 @@ func writePlan(w io.Writer, d *agentv1.PlanDiff, r *runv1.Run, full bool) {
 		return
 	}
 
-	runcmd.WriteBriefDiff(w, d, r.GetPlan(), r.GetId())
+	runcmd.WriteBriefDiff(w, d, r.GetPlan(), r.GetUid())
 }

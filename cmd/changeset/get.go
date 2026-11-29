@@ -13,6 +13,7 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	sdkclient "go.admiral.io/sdk/client"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
@@ -67,24 +68,24 @@ names another; get never prepares one, 'admiral changeset plan' does.
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
 			if ro.rendered {
-				return getRendered(cmd, c, csID, ro)
+				return getRendered(cmd, c, csName, ro)
 			}
 
-			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ChangeSetId: csID})
+			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{Name: csName})
 			if err != nil {
 				return err
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.ChangeSet, resp.ChangeSet.Id, changeSetTable.Render(p, resp.ChangeSet))
+			return p.PrintOne(resp.ChangeSet, resp.GetChangeSet().GetUid(), changeSetTable.Render(p, resp.ChangeSet))
 		},
 	}
 
@@ -136,18 +137,19 @@ func (ro renderedOptions) check(cmd *cobra.Command) error {
 }
 
 // getRendered reads an artifact; it never asks for one to be made.
-func getRendered(cmd *cobra.Command, c sdkclient.AdmiralClient, csID string, ro renderedOptions) error {
+func getRendered(cmd *cobra.Command, c sdkclient.AdmiralClient, csName string, ro renderedOptions) error {
 	ctx := cmd.Context()
+	csID := names.Last(csName)
 	rev := strconv.Itoa(int(ro.revision))
 
 	if !cmd.Flags().Changed("revision") {
 		var err error
-		if rev, err = lastPlanned(cmd, c, csID); err != nil {
+		if rev, err = lastPlanned(cmd, c, csName); err != nil {
 			return err
 		}
 	}
 
-	resp, err := c.ChangeSet().GetArtifact(ctx, &changesetv1.GetArtifactRequest{ChangeSetId: csID, Revision: rev})
+	resp, err := c.ChangeSet().GetArtifact(ctx, &changesetv1.GetArtifactRequest{Name: csName + "/revisions/" + rev + "/artifact"})
 	if err != nil {
 		if status.Code(err) == codes.FailedPrecondition {
 			return cmderr.WithHint(err, "To prepare the head, run: admiral changeset plan "+csID)
@@ -191,10 +193,11 @@ func getRendered(cmd *cobra.Command, c sdkclient.AdmiralClient, csID string, ro 
 
 // lastPlanned is the revision of the changeset's newest run, warning when
 // the head has moved past it.
-func lastPlanned(cmd *cobra.Command, c sdkclient.AdmiralClient, csID string) (string, error) {
+func lastPlanned(cmd *cobra.Command, c sdkclient.AdmiralClient, csName string) (string, error) {
 	ctx := cmd.Context()
+	csID := names.Last(csName)
 
-	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ChangeSetId: csID})
+	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: csName})
 	if err != nil {
 		return "", err
 	}
@@ -205,13 +208,13 @@ func lastPlanned(cmd *cobra.Command, c sdkclient.AdmiralClient, csID string) (st
 			"To prepare the head, run: admiral changeset plan "+csID)
 	}
 
-	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{RunId: runID})
+	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{Name: names.Run(runID)})
 	if err != nil {
 		return "", err
 	}
 
 	rev := run.Run.GetRevisionId()
-	if head := resp.Head; head != nil && head.Id != rev {
+	if head := resp.Head; head != nil && head.GetUid() != rev {
 		output.Writef(cmd.ErrOrStderr(), "Warning: this is %s, last planned by %s; the head is revision %d and not yet planned\n",
 			rev, runID, head.Number)
 	}
@@ -220,15 +223,15 @@ func lastPlanned(cmd *cobra.Command, c sdkclient.AdmiralClient, csID string) (st
 }
 
 func onlyComponent(comps []*renderedComponent, name, csID, rev string) ([]*renderedComponent, error) {
-	names := make([]string, 0, len(comps))
+	have := make([]string, 0, len(comps))
 	for _, c := range comps {
 		if c.name == name {
 			return []*renderedComponent{c}, nil
 		}
 
-		names = append(names, c.name)
+		have = append(have, c.name)
 	}
 
 	return nil, fmt.Errorf("component %q is not in %s revision %s, which renders: %s",
-		name, csID, rev, strings.Join(names, ", "))
+		name, csID, rev, strings.Join(have, ", "))
 }

@@ -60,16 +60,7 @@ func newVersionListCmd(opts *client.Options) *cobra.Command {
 		Args:              flags.ExactArgs(1),
 		ValidArgsFunction: complete.First(complete.Components(opts)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var f string
-
-			if status != "" {
-				// The flag has already refused anything but the three words;
-				// the server's enum names are their upper-case forms.
-				var err error
-				if f, err = filter.Eq("status", "STATUS_"+strings.ToUpper(status)); err != nil {
-					return err
-				}
-			}
+			f := versionFilter(status)
 
 			c, err := client.CreateClient(cmd.Context(), opts)
 			if err != nil {
@@ -77,14 +68,14 @@ func newVersionListCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			componentID, err := resolve.Component(cmd.Context(), c.Registry(), args[0])
+			comp, err := resolve.Component(cmd.Context(), c.Registry(), args[0])
 			if err != nil {
 				return err
 			}
 
 			vers, next, err := flags.Pages(paging, func(token string) ([]*registryv1.Version, string, error) {
 				resp, err := c.Registry().ListVersions(cmd.Context(), &registryv1.ListVersionsRequest{
-					ComponentId: componentID, Filter: f, PageSize: paging.PageSize, PageToken: token,
+					Parent: comp.GetName(), Filter: f, PageSize: paging.PageSize, PageToken: token,
 				})
 				if err != nil {
 					return nil, "", err
@@ -141,13 +132,13 @@ func newVersionGetCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			componentID, err := resolve.Component(cmd.Context(), c.Registry(), name)
+			comp, err := resolve.Component(cmd.Context(), c.Registry(), name)
 			if err != nil {
 				return err
 			}
 
 			resp, err := c.Registry().GetVersion(cmd.Context(), &registryv1.GetVersionRequest{
-				ComponentId: componentID, Reference: ref,
+				Name: comp.GetName() + "/versions/" + ref,
 			})
 			if err != nil {
 				return err
@@ -160,4 +151,15 @@ func newVersionGetCmd(opts *client.Options) *cobra.Command {
 	}
 
 	return cmd
+}
+
+// versionFilter is the ListVersions filter for a --status word, which the
+// flag has already limited to published, deprecated or revoked: status =
+// PUBLISHED, the unprefixed enum value.
+func versionFilter(status string) string {
+	if status == "" {
+		return ""
+	}
+
+	return filter.Enum("status", strings.ToUpper(status))
 }

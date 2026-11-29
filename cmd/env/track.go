@@ -72,18 +72,18 @@ func (f *trackFlag) apply(cmd *cobra.Command, e *environmentv1.Environment) ([]s
 func parseAfterMerge(s string) (environmentv1.Tracking_AfterMerge, error) {
 	switch s {
 	case "apply":
-		return environmentv1.Tracking_AFTER_MERGE_APPLY, nil
+		return environmentv1.Tracking_APPLY, nil
 	case "wait":
-		return environmentv1.Tracking_AFTER_MERGE_WAIT, nil
+		return environmentv1.Tracking_WAIT, nil
 	default:
 		return 0, cmderr.Usage("--after-merge takes apply or wait, not %q", s)
 	}
 }
 
 var trackKinds = map[string]environmentv1.Tracking_Kind{
-	"branch": environmentv1.Tracking_KIND_BRANCH,
-	"tag":    environmentv1.Tracking_KIND_TAG,
-	"range":  environmentv1.Tracking_KIND_RANGE,
+	"branch": environmentv1.Tracking_BRANCH,
+	"tag":    environmentv1.Tracking_TAG,
+	"range":  environmentv1.Tracking_RANGE,
 }
 
 // parseTrack reads kind=pattern, or none for pinned.
@@ -116,7 +116,7 @@ func trackingName(t *environmentv1.Tracking) string {
 		}
 	}
 
-	if t.GetAfterMerge() == environmentv1.Tracking_AFTER_MERGE_WAIT {
+	if t.GetAfterMerge() == environmentv1.Tracking_WAIT {
 		name += " (wait after merge)"
 	}
 

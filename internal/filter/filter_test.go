@@ -8,34 +8,33 @@ import (
 
 func TestQuote(t *testing.T) {
 	cases := map[string]string{
-		"inventory-api":          `'inventory-api'`,
-		"":                       `''`,
-		"o'neil":                 `'o\'neil'`,
-		`x' OR field['id'] != '`: `'x\' OR field[\'id\'] != \''`,
-		`back\slash`:             `'back\slash'`,
-		`say "hi"`:               `'say "hi"'`,
+		"inventory-api":       `"inventory-api"`,
+		"":                    `""`,
+		"o'neil":              `"o'neil"`,
+		`x" OR uid != "`:      `"x\" OR uid != \""`,
+		`back\slash`:          `"back\\slash"`,
+		`ends-with\`:          `"ends-with\\"`,
+		`field['name'] = 'x'`: `"field['name'] = 'x'"`,
 	}
 	for in, want := range cases {
-		got, err := Quote(in)
-		require.NoError(t, err, in)
-		require.Equal(t, want, got, in)
+		require.Equal(t, want, Quote(in), in)
 	}
-
-	_, err := Quote(`ends-with\`)
-	require.ErrorContains(t, err, "ends with a backslash")
 }
 
 func TestEq(t *testing.T) {
-	got, err := Eq("name", "o'neil")
-	require.NoError(t, err)
-	require.Equal(t, `field['name'] = 'o\'neil'`, got)
+	require.Equal(t, `name = "projects/web"`, Eq("name", "projects/web"))
+	require.Equal(t, `change_set_id = "cs-1\"x"`, Eq("change_set_id", `cs-1"x`))
+}
 
-	got, err = Eq("labels.team's", "a")
-	require.NoError(t, err)
-	require.Equal(t, `field['labels.team\'s'] = 'a'`, got)
+func TestEnum(t *testing.T) {
+	require.Equal(t, `status = OPEN`, Enum("status", "OPEN"))
+	require.Equal(t, `type = SSH_KEY`, Enum("type", "SSH_KEY"))
+	require.Equal(t, `status = "OPEN OR uid = x"`, Enum("status", "OPEN OR uid = x"), "a non-enum value is quoted")
+}
 
-	_, err = Eq("name", `bad\`)
-	require.Error(t, err)
+func TestLabel(t *testing.T) {
+	require.Equal(t, `labels.region = "us-east-1"`, Label("region", "us-east-1"))
+	require.Equal(t, `labels."app.kubernetes.io/name" = "web"`, Label("app.kubernetes.io/name", "web"))
 }
 
 func TestAnd(t *testing.T) {
@@ -44,11 +43,8 @@ func TestAnd(t *testing.T) {
 	require.Equal(t, "a AND b", And("a", "b"))
 }
 
-func TestIn(t *testing.T) {
-	got, err := In("environment_id", []string{"env-a", "o'neil"})
-	require.NoError(t, err)
-	require.Equal(t, `field['environment_id'] IN ['env-a', 'o\'neil']`, got)
-
-	_, err = In("id", []string{`bad\`})
-	require.Error(t, err)
+func TestAnyOf(t *testing.T) {
+	require.Equal(t, "", AnyOf("uid", nil))
+	require.Equal(t, `uid = "env-a"`, AnyOf("uid", []string{"env-a"}))
+	require.Equal(t, `(uid = "env-a" OR uid = "o\"neil")`, AnyOf("uid", []string{"env-a", `o"neil`}))
 }

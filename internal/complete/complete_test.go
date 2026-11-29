@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"go.admiral.io/cli/internal/client"
 	sdkclient "go.admiral.io/sdk/client"
@@ -43,9 +46,9 @@ func (m *registryClient) ListComponents(_ context.Context, _ *registryv1.ListCom
 }
 
 func (m *registryClient) GetComponent(_ context.Context, req *registryv1.GetComponentRequest, _ ...grpc.CallOption) (*registryv1.GetComponentResponse, error) {
-	m.got = req.Component
+	m.got = req.GetName()
 	for _, c := range m.components {
-		if c.Name == req.Component {
+		if c.Name == req.GetName() {
 			return &registryv1.GetComponentResponse{Component: c}, nil
 		}
 	}
@@ -57,13 +60,36 @@ func (m *registryClient) GetComponent(_ context.Context, req *registryv1.GetComp
 // it was asked for, so a test can check the scope.
 type envClient struct {
 	environmentv1.EnvironmentAPIClient
-	envs  []*environmentv1.Environment
-	appID string
+	envs   []*environmentv1.Environment
+	parent string
+}
+
+func (m *envClient) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest, _ ...grpc.CallOption) (*environmentv1.GetEnvironmentResponse, error) {
+	for _, e := range m.envs {
+		if e.GetName() == req.GetName() {
+			return &environmentv1.GetEnvironmentResponse{Environment: e}, nil
+		}
+	}
+
+	return nil, status.Error(codes.NotFound, "environment not found")
 }
 
 func (m *envClient) ListEnvironments(_ context.Context, req *environmentv1.ListEnvironmentsRequest, _ ...grpc.CallOption) (*environmentv1.ListEnvironmentsResponse, error) {
-	m.appID = req.GetProjectId()
-	return &environmentv1.ListEnvironmentsResponse{Environments: m.envs}, nil
+	m.parent = req.GetParent()
+
+	var out []*environmentv1.Environment
+
+	for _, e := range m.envs {
+		if strings.HasPrefix(e.GetName(), m.parent+"/") {
+			out = append(out, e)
+		}
+	}
+
+	if len(out) == 0 {
+		return nil, errors.New("project not found")
+	}
+
+	return &environmentv1.ListEnvironmentsResponse{Environments: out}, nil
 }
 
 type appClient struct {
@@ -71,6 +97,18 @@ type appClient struct {
 	pages [][]*projectv1.Project // one entry per page
 	calls int
 	err   error
+}
+
+func (m *appClient) GetProject(_ context.Context, req *projectv1.GetProjectRequest, _ ...grpc.CallOption) (*projectv1.GetProjectResponse, error) {
+	for _, page := range m.pages {
+		for _, p := range page {
+			if p.GetName() == req.GetName() {
+				return &projectv1.GetProjectResponse{Project: p}, nil
+			}
+		}
+	}
+
+	return nil, status.Error(codes.NotFound, "project not found")
 }
 
 func (m *appClient) ListProjects(_ context.Context, req *projectv1.ListProjectsRequest, _ ...grpc.CallOption) (*projectv1.ListProjectsResponse, error) {
@@ -126,8 +164,10 @@ func useAll(t *testing.T, fake *fakeClient, err error) {
 // registryWithTwo is two components, one of them tagged.
 func registryWithTwo() *registryClient {
 	return &registryClient{components: []*registryv1.Component{
-		{Name: "cloud-sql", Description: "Managed Postgres", Tags: []*registryv1.Tag{{Name: "v1.2.0"}, {Name: "latest"}}},
-		{Name: "cloud-run"},
+		{Name: "components/cloud-sql", Description: "Managed Postgres", Tags: []*registryv1.Tag{
+			{Name: "components/cloud-sql/tags/v1.2.0"}, {Name: "components/cloud-sql/tags/latest"},
+		}},
+		{Name: "components/cloud-run"},
 	}}
 }
 
@@ -149,19 +189,19 @@ func scopedCmd(t *testing.T, app string) *cobra.Command {
 // shopWithEnvs is one project, shop (id app-1), with two environments.
 func shopWithEnvs() (*appClient, *envClient) {
 	apps := &appClient{pages: [][]*projectv1.Project{{
-		{Id: "app-1", Name: "shop", Description: "Storefront"},
-		{Id: "app-2", Name: "shipping"},
+		{Uid: "prj-000000000001", Name: "projects/shop", Description: "Storefront"},
+		{Uid: "prj-000000000002", Name: "projects/shipping"},
 	}}}
 	envs := &envClient{envs: []*environmentv1.Environment{
-		{Name: "prod", Description: "Production"},
-		{Name: "staging"},
+		{Name: "projects/shop/environments/prod", Description: "Production"},
+		{Name: "projects/shop/environments/staging"},
 	}}
 
 	return apps, envs
 }
 
 func app(name, desc string) *projectv1.Project {
-	return &projectv1.Project{Name: name, Description: desc}
+	return &projectv1.Project{Name: "projects/" + name, Description: desc}
 }
 
 func TestFilter(t *testing.T) {
@@ -232,7 +272,7 @@ func TestEnvs_BareNameCompletesInsideAppFlag(t *testing.T) {
 	got, directive := Envs(&client.Options{})(scopedCmd(t, "shop"), nil, "pr")
 	require.Equal(t, []string{"prod\tProduction"}, got)
 	require.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive)
-	require.Equal(t, "app-1", envs.appID)
+	require.Equal(t, "projects/shop", envs.parent)
 }
 
 // With no scope on the line, the only thing to offer is the first segment
@@ -251,7 +291,7 @@ func TestEnvs_PathCompletesSecondSegment(t *testing.T) {
 	got, directive := Envs(&client.Options{})(scopedCmd(t, ""), nil, "shop/st")
 	require.Equal(t, []string{"shop/staging"}, got)
 	require.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive)
-	require.Equal(t, "app-1", envs.appID)
+	require.Equal(t, "projects/shop", envs.parent)
 
 	got, _ = Envs(&client.Options{})(scopedCmd(t, ""), nil, "shop/")
 	require.Equal(t, []string{"shop/prod\tProduction", "shop/staging"}, got)
@@ -325,7 +365,7 @@ func TestRefs_AfterColonOffersTags(t *testing.T) {
 	got, directive := Refs(&client.Options{})(&cobra.Command{}, nil, "cloud-sql:")
 	require.Equal(t, []string{"cloud-sql:v1.2.0", "cloud-sql:latest"}, got)
 	require.Equal(t, cobra.ShellCompDirectiveNoFileComp, directive)
-	require.Equal(t, "cloud-sql", regs.got, "one read of the named component, not a list")
+	require.Equal(t, "components/cloud-sql", regs.got, "one read of the named component, not a list")
 
 	got, _ = Refs(&client.Options{})(&cobra.Command{}, nil, "cloud-sql:la")
 	require.Equal(t, []string{"cloud-sql:latest"}, got)

@@ -50,11 +50,11 @@ func TestReadBaselineIsJSON(t *testing.T) {
 
 func TestReportPublishedListsEachFindingOnceAndInfoOnlyWhenVerbose(t *testing.T) {
 	ver := &registryv1.Version{Digest: "sha256:3902c9ddbe75", Findings: []*registryv1.Finding{
-		{Severity: registryv1.FindingSeverity_FINDING_SEVERITY_INFO, Source: "image-ref", Message: "alpine:3.11"},
-		{Severity: registryv1.FindingSeverity_FINDING_SEVERITY_INFO, Source: "image-ref", Message: "alpine:3.11"},
-		{Severity: registryv1.FindingSeverity_FINDING_SEVERITY_INFO, Source: "image-ref", Message: "curlimages/curl:7.69.0"},
-		{Severity: registryv1.FindingSeverity_FINDING_SEVERITY_HIGH, Source: "lint", Message: "runs as root"},
-		{Severity: registryv1.FindingSeverity_FINDING_SEVERITY_HIGH, Source: "lint", Message: "runs as root"},
+		{Severity: registryv1.FindingSeverity_INFO, Source: "image-ref", Message: "alpine:3.11"},
+		{Severity: registryv1.FindingSeverity_INFO, Source: "image-ref", Message: "alpine:3.11"},
+		{Severity: registryv1.FindingSeverity_INFO, Source: "image-ref", Message: "curlimages/curl:7.69.0"},
+		{Severity: registryv1.FindingSeverity_HIGH, Source: "lint", Message: "runs as root"},
+		{Severity: registryv1.FindingSeverity_HIGH, Source: "lint", Message: "runs as root"},
 	}}
 	report := func(verbose bool) string {
 		cmd := &cobra.Command{}

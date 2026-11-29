@@ -34,7 +34,7 @@ func splitRef(s string) (name, ref string, err error) {
 
 // tagTable is what a tag answers with.
 var tagTable = output.Table[*registryv1.Tag]{
-	{Header: "NAME", Cell: func(t *registryv1.Tag) string { return t.Name }},
+	{Header: "NAME", Cell: func(t *registryv1.Tag) string { return last(t.GetName()) }},
 	{Header: "DIGEST", Cell: func(t *registryv1.Tag) string { return shortDigest(t.Digest) }},
 	{Header: "IMMUTABLE", Cell: func(t *registryv1.Tag) string { return strconv.FormatBool(t.Immutable) }},
 	{Header: "AGE", Cell: func(t *registryv1.Tag) string { return output.FormatAge(t.CreatedAt) }},

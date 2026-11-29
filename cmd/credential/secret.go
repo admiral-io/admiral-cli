@@ -23,10 +23,10 @@ const (
 )
 
 var typeEnum = map[string]credentialv1.Credential_Type{
-	typeSSHKey:      credentialv1.Credential_TYPE_SSH_KEY,
-	typeBasicAuth:   credentialv1.Credential_TYPE_BASIC_AUTH,
-	typeBearerToken: credentialv1.Credential_TYPE_BEARER_TOKEN,
-	typeGitHubApp:   credentialv1.Credential_TYPE_GITHUB_APP,
+	typeSSHKey:      credentialv1.Credential_SSH_KEY,
+	typeBasicAuth:   credentialv1.Credential_BASIC_AUTH,
+	typeBearerToken: credentialv1.Credential_BEARER_TOKEN,
+	typeGitHubApp:   credentialv1.Credential_GITHUB_APP,
 }
 
 var typeNames = []string{typeBasicAuth, typeBearerToken, typeGitHubApp, typeSSHKey}

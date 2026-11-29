@@ -33,7 +33,13 @@ minutes, once its current access token expires.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			id, err := resolve.PersonalAccessToken(cmd.Context(), c.ApiKey(), args[0])
+			// Under the caller's own user, so a slug never reaches another's key.
+			parent, err := ownKeys(cmd.Context(), c)
+			if err != nil {
+				return err
+			}
+
+			name, err := resolve.ApiKey(cmd.Context(), c.ApiKey(), parent, args[0])
 			if err != nil {
 				return err
 			}
@@ -42,7 +48,7 @@ minutes, once its current access token expires.`,
 				return err
 			}
 
-			if _, err := c.ApiKey().RevokeApiKey(cmd.Context(), &apikeyv1.RevokeApiKeyRequest{ApiKeyId: id}); err != nil {
+			if _, err := c.ApiKey().RevokeApiKey(cmd.Context(), &apikeyv1.RevokeApiKeyRequest{Name: name}); err != nil {
 				return err
 			}
 

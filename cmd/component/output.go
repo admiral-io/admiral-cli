@@ -15,14 +15,14 @@ var componentTable = componentTableWith(nil)
 // componentTableWith shows each origin's source by the name names gives it.
 func componentTableWith(names map[string]string) output.Table[*registryv1.Component] {
 	return output.Table[*registryv1.Component]{
-		{Header: "NAME", Cell: func(c *registryv1.Component) string { return c.Name }},
+		{Header: "NAME", Cell: func(c *registryv1.Component) string { return last(c.GetName()) }},
 		{Header: "TAGS", Cell: func(c *registryv1.Component) string { return formatTags(c.Tags) }},
 		{Header: "ORIGIN", Cell: func(c *registryv1.Component) string { return originLabel(c.Origin, names) }},
 		{Header: "STATUS", Cell: func(c *registryv1.Component) string { return output.FormatEnumKebab(c.Status) }},
 		{Header: "DESCRIPTION", Truncate: 40, Cell: func(c *registryv1.Component) string { return c.Description }},
 		{Header: "LABELS", Cell: func(c *registryv1.Component) string { return output.FormatLabels(c.Labels) }},
 		{Header: "AGE", Cell: func(c *registryv1.Component) string { return output.FormatAge(c.CreatedAt) }},
-		{Header: "ID", Wide: true, Cell: func(c *registryv1.Component) string { return c.Id }},
+		{Header: "ID", Wide: true, Cell: func(c *registryv1.Component) string { return c.GetUid() }},
 		{Header: "CREATED-BY", Wide: true, Cell: func(c *registryv1.Component) string { return output.FormatActor(c.CreatedBy) }},
 	}
 }
@@ -35,7 +35,7 @@ var versionTable = output.Table[*registryv1.Version]{
 	{Header: "STATUS", Cell: func(v *registryv1.Version) string { return output.FormatEnumKebab(v.Status) }},
 	{Header: "FINDINGS", Cell: func(v *registryv1.Version) string { return formatFindingCount(v.Findings) }},
 	{Header: "AGE", Cell: func(v *registryv1.Version) string { return output.FormatAge(v.CreatedAt) }},
-	{Header: "ID", Wide: true, Cell: func(v *registryv1.Version) string { return v.Id }},
+	{Header: "ID", Wide: true, Cell: func(v *registryv1.Version) string { return v.GetUid() }},
 	{Header: "FULL-DIGEST", Wide: true, Cell: func(v *registryv1.Version) string { return v.Digest }},
 	{Header: "SIZE", Wide: true, Cell: func(v *registryv1.Version) string { return formatSize(v.SizeBytes) }},
 }
@@ -47,7 +47,7 @@ func formatTags(tags []*registryv1.Tag) string {
 
 	names := make([]string, 0, len(tags))
 	for _, t := range tags {
-		names = append(names, t.Name)
+		names = append(names, last(t.GetName()))
 	}
 
 	return strings.Join(names, ",")
@@ -77,8 +77,8 @@ func formatFindingCount(fs []*registryv1.Finding) string {
 	var parts []string
 
 	for _, sev := range []registryv1.FindingSeverity{
-		registryv1.FindingSeverity_FINDING_SEVERITY_CRITICAL, registryv1.FindingSeverity_FINDING_SEVERITY_HIGH,
-		registryv1.FindingSeverity_FINDING_SEVERITY_MEDIUM, registryv1.FindingSeverity_FINDING_SEVERITY_LOW, registryv1.FindingSeverity_FINDING_SEVERITY_INFO,
+		registryv1.FindingSeverity_CRITICAL, registryv1.FindingSeverity_HIGH,
+		registryv1.FindingSeverity_MEDIUM, registryv1.FindingSeverity_LOW, registryv1.FindingSeverity_INFO,
 	} {
 		if n := counts[sev]; n > 0 {
 			parts = append(parts, output.FormatEnumKebab(sev)+":"+strconv.Itoa(n))

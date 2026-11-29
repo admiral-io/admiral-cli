@@ -8,6 +8,7 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
@@ -19,7 +20,7 @@ func newUpdateCmd(opts *client.Options) *cobra.Command {
 		description string
 		allows      []string
 		credential  string
-		integration string
+		connection  string
 		clearGrant  bool
 	)
 
@@ -27,7 +28,7 @@ func newUpdateCmd(opts *client.Options) *cobra.Command {
 		Use:   "update <name>",
 		Short: "Update a source's description, allows or grant",
 		Long: `Update a source's description, what it allows, or the credential or
-integration that reaches it. Only what you pass changes. The kind and the
+connection that reaches it. Only what you pass changes. The kind and the
 location never change: a moved upstream is a new source.
 
 Tightening --allows never touches what already runs; it stops new imports.`,
@@ -42,7 +43,7 @@ Tightening --allows never touches what already runs; it stops new imports.`,
 		Args:              flags.ExactArgs(1),
 		ValidArgsFunction: complete.First(complete.Sources(opts)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			paths, err := updatePaths(cmd, credential, integration, clearGrant)
+			paths, err := updatePaths(cmd, credential, connection, clearGrant)
 			if err != nil {
 				return err
 			}
@@ -66,7 +67,7 @@ Tightening --allows never touches what already runs; it stops new imports.`,
 				src.Allows = allows
 			}
 
-			if err := applyGrant(cmd, c.Credential(), src, credential, integration, clearGrant); err != nil {
+			if err := applyGrant(cmd, c.Credential(), src, credential, connection, clearGrant); err != nil {
 				return err
 			}
 
@@ -80,7 +81,7 @@ Tightening --allows never touches what already runs; it stops new imports.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Source, resp.Source.Name, sourceTable.Render(p, resp.Source))
+			return p.PrintOne(resp.Source, names.Last(resp.GetSource().GetName()), sourceTable.Render(p, resp.Source))
 		},
 	}
 
@@ -88,7 +89,7 @@ Tightening --allows never touches what already runs; it stops new imports.`,
 	cmd.Flags().StringArrayVar(&allows, "allows", nil, "replace what may come through with these (repeatable)")
 	cmd.Flags().StringVar(&credential, "credential", "", "the credential that reaches the upstream, by name or ID")
 	complete.Flag(cmd, "credential", complete.Credentials(opts))
-	cmd.Flags().StringVar(&integration, "integration", "", "the GitHub integration that reaches the repository, by ID")
+	cmd.Flags().StringVar(&connection, "connection", "", "the GitHub connection that reaches the repository, by ID")
 	cmd.Flags().BoolVar(&clearGrant, "clear-grant", false, "fetch the upstream with no credential")
 
 	return cmd
@@ -96,7 +97,7 @@ Tightening --allows never touches what already runs; it stops new imports.`,
 
 // updatePaths is the mask an update sends, refused locally when it names
 // nothing or more than one way to set the grant.
-func updatePaths(cmd *cobra.Command, credential, integration string, clearGrant bool) ([]string, error) {
+func updatePaths(cmd *cobra.Command, credential, connection string, clearGrant bool) ([]string, error) {
 	var paths []string
 	if cmd.Flags().Changed("description") {
 		paths = append(paths, "description")
@@ -108,22 +109,22 @@ func updatePaths(cmd *cobra.Command, credential, integration string, clearGrant 
 
 	grants := 0
 
-	for _, set := range []bool{credential != "", integration != "", clearGrant} {
+	for _, set := range []bool{credential != "", connection != "", clearGrant} {
 		if set {
 			grants++
 		}
 	}
 
 	if grants > 1 {
-		return nil, cmderr.Usage("pass one of --credential, --integration or --clear-grant")
+		return nil, cmderr.Usage("pass one of --credential, --connection or --clear-grant")
 	}
 
 	if grants == 1 {
-		paths = append(paths, "credential_id", "integration_id")
+		paths = append(paths, "credential_id", "connection_id")
 	}
 
 	if len(paths) == 0 {
-		return nil, cmderr.Usage("at least one of --description, --allows, --credential, --integration or --clear-grant must be specified")
+		return nil, cmderr.Usage("at least one of --description, --allows, --credential, --connection or --clear-grant must be specified")
 	}
 
 	return paths, nil
@@ -131,17 +132,17 @@ func updatePaths(cmd *cobra.Command, credential, integration string, clearGrant 
 
 // applyGrant sets the grant the flags name on the source, resolving a
 // credential's name to its ID.
-func applyGrant(cmd *cobra.Command, creds credentialv1.CredentialAPIClient, src *sourcev1.Source, credential, integration string, clearGrant bool) error {
+func applyGrant(cmd *cobra.Command, creds credentialv1.CredentialAPIClient, src *sourcev1.Source, credential, connection string, clearGrant bool) error {
 	switch {
 	case credential != "":
-		id, err := resolve.Credential(cmd.Context(), creds, credential)
+		uid, err := credentialUID(cmd.Context(), creds, credential)
 		if err != nil {
 			return err
 		}
 
-		src.Grant = &sourcev1.Source_CredentialId{CredentialId: id}
-	case integration != "":
-		src.Grant = &sourcev1.Source_IntegrationId{IntegrationId: integration}
+		src.Grant = &sourcev1.Source_CredentialId{CredentialId: uid}
+	case connection != "":
+		src.Grant = &sourcev1.Source_ConnectionId{ConnectionId: connection}
 	case clearGrant:
 		src.Grant = nil
 	}

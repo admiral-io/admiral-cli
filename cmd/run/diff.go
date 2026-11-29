@@ -16,12 +16,12 @@ import (
 )
 
 var actionMark = map[agentv1.ResourceChange_Action]string{
-	agentv1.ResourceChange_ACTION_CREATE:    "+",
-	agentv1.ResourceChange_ACTION_UPDATE:    "~",
-	agentv1.ResourceChange_ACTION_REPLACE:   "±",
-	agentv1.ResourceChange_ACTION_DESTROY:   "-",
-	agentv1.ResourceChange_ACTION_ORPHAN:    "-",
-	agentv1.ResourceChange_ACTION_TAKE_OVER: "~",
+	agentv1.ResourceChange_CREATE:    "+",
+	agentv1.ResourceChange_UPDATE:    "~",
+	agentv1.ResourceChange_REPLACE:   "±",
+	agentv1.ResourceChange_DESTROY:   "-",
+	agentv1.ResourceChange_ORPHAN:    "-",
+	agentv1.ResourceChange_TAKE_OVER: "~",
 }
 
 // WriteDiff writes a plan's diffs resource by resource, as 'run diff' and
@@ -135,7 +135,7 @@ func writeTail(w io.Writer, d *agentv1.PlanDiff, plan *runv1.PlanPhase) {
 	for _, c := range plan.GetComponents() {
 		all := len(c.GetChanges()) > 0
 		for _, rc := range c.GetChanges() {
-			all = all && rc.GetAction() == agentv1.ResourceChange_ACTION_DESTROY
+			all = all && rc.GetAction() == agentv1.ResourceChange_DESTROY
 		}
 
 		removed[c.GetComponent()] = all
@@ -147,7 +147,7 @@ func writeTail(w io.Writer, d *agentv1.PlanDiff, plan *runv1.PlanPhase) {
 
 	for _, rd := range d.GetResources() {
 		k := rd.GetResource().GetKubernetes()
-		if rd.GetAction() == agentv1.ResourceChange_ACTION_DESTROY && k.GetNamespace() != "" &&
+		if rd.GetAction() == agentv1.ResourceChange_DESTROY && k.GetNamespace() != "" &&
 			removed[rd.GetComponent()] && !kept[k.GetNamespace()] {
 			kept[k.GetNamespace()] = true
 			namespaces = append(namespaces, k.GetNamespace())
@@ -158,10 +158,10 @@ func writeTail(w io.Writer, d *agentv1.PlanDiff, plan *runv1.PlanPhase) {
 		output.Writef(w, "\nThe namespace %s stays; Admiral never deletes a namespace.\n", ns)
 	}
 
-	if len(d.GetDrift()) > 0 {
+	if len(d.GetDriftedResources()) > 0 {
 		output.Writef(w, "\nChanged outside Admiral since the last apply:\n")
 
-		for _, rd := range d.GetDrift() {
+		for _, rd := range d.GetDriftedResources() {
 			writeResource(w, rd, "  ")
 		}
 	}
@@ -213,7 +213,7 @@ func writeResource(w io.Writer, rd *agentv1.ResourceDiff, indent string) {
 // latter.
 func resourceBody(rd *agentv1.ResourceDiff, pad string, brief bool) (body string, cut bool) {
 	a := rd.GetAction()
-	if a == agentv1.ResourceChange_ACTION_DESTROY || a == agentv1.ResourceChange_ACTION_ORPHAN {
+	if a == agentv1.ResourceChange_DESTROY || a == agentv1.ResourceChange_ORPHAN {
 		return "", false
 	}
 
@@ -232,7 +232,7 @@ func resourceBody(rd *agentv1.ResourceDiff, pad string, brief bool) (body string
 	ap, aj := valueJSON(rd.GetAfter())
 	leaves := output.Leaves("", bp, bj, ap, aj)
 
-	if brief && a == agentv1.ResourceChange_ACTION_CREATE && rd.GetResource().GetKubernetes() != nil {
+	if brief && a == agentv1.ResourceChange_CREATE && rd.GetResource().GetKubernetes() != nil {
 		n := 0
 
 		for _, l := range leaves {
@@ -263,7 +263,7 @@ func resourceBody(rd *agentv1.ResourceDiff, pad string, brief bool) (body string
 			note = "  (forces replacement)"
 		}
 
-		if a == agentv1.ResourceChange_ACTION_CREATE {
+		if a == agentv1.ResourceChange_CREATE {
 			output.Writef(w, "%s%s: %s%s\n", pad, l.Path, after, note)
 			continue
 		}
@@ -278,7 +278,7 @@ func resourceBody(rd *agentv1.ResourceDiff, pad string, brief bool) (body string
 	}
 
 	if !brief {
-		for _, t := range rd.GetKubernetes().GetTaken() {
+		for _, t := range rd.GetKubernetes().GetTakenFields() {
 			output.Writef(w, "%stakes %s from %s\n", pad, pathString(t.GetPath()), t.GetManager())
 		}
 	}
@@ -295,7 +295,7 @@ type managerCount struct {
 // order the managers first appear.
 func takenCounts(rd *agentv1.ResourceDiff) []managerCount {
 	var out []managerCount
-	for _, t := range rd.GetKubernetes().GetTaken() {
+	for _, t := range rd.GetKubernetes().GetTakenFields() {
 		out = addCounts(out, []managerCount{{t.GetManager(), 1}})
 	}
 
@@ -335,9 +335,9 @@ func fields(n int) string {
 
 func actionWords(a agentv1.ResourceChange_Action) string {
 	switch a {
-	case agentv1.ResourceChange_ACTION_ORPHAN:
+	case agentv1.ResourceChange_ORPHAN:
 		return "orphan, left in place"
-	case agentv1.ResourceChange_ACTION_TAKE_OVER:
+	case agentv1.ResourceChange_TAKE_OVER:
 		return "take over"
 	}
 

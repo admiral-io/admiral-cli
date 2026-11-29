@@ -174,11 +174,17 @@ func TestRevertNamesAChangesetByID(t *testing.T) {
 	_, err := run(t, "revert", "shop/prod")
 	requireUsage(t, err, `invalid changeset "shop/prod": expected cs-xxxxxxxxxxxx`)
 
+	for _, bad := range []string{"web/" + csID, "projects/web/" + csID, "projects/web/changesets/" + csID} {
+		_, err = run(t, "revert", bad)
+		requireUsage(t, err, fmt.Sprintf("invalid changeset %q: expected cs-xxxxxxxxxxxx", bad))
+	}
+
 	_, err = run(t, "revert", csID, "--no-wait")
 	requireUsage(t, err, "--no-wait, --wait-timeout and --full need --plan")
 
 	for _, args := range [][]string{
 		{"revert", csID},
+		{"revert", "projects/shop/environments/prod/changesets/" + csID},
 		{"revert", csID, "--title", "Back out the bump", "--plan"},
 		{"revert", csID, "--component", "api", "--component", "db"},
 	} {
@@ -240,7 +246,7 @@ func TestSetEdit_ReadsValuesLikeHelm(t *testing.T) {
 		sv := e.GetSetValue()
 		require.NotNil(t, sv, "%q should be SetValue", tc.raw)
 		assert.Equal(t, "api", sv.Component)
-		assert.Equal(t, []string{"image", "tag"}, keys(sv.Path))
+		assert.Equal(t, []string{"image", "tag"}, keys(sv.PathSegments))
 		assert.Equal(t, tc.want, sv.ValueJson, "raw %q, forceString %v", tc.raw, tc.forceString)
 	}
 }
@@ -254,7 +260,7 @@ func TestSetEdits_PathsAndOrder(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.Len(t, es, 3)
-	assert.Equal(t, []string{"annotations", "nginx.io/rewrite"}, keys(es[0].GetSetValue().Path))
+	assert.Equal(t, []string{"annotations", "nginx.io/rewrite"}, keys(es[0].GetSetValue().PathSegments))
 	assert.Equal(t, `3`, es[1].GetSetValue().ValueJson)
 	assert.Equal(t, `"3"`, es[2].GetSetValue().ValueJson)
 }
@@ -341,12 +347,12 @@ func TestSetAndAddRefuseBeforeTheNetwork(t *testing.T) {
 func TestAddFromReference(t *testing.T) {
 	ref, err := registryRef("cloud-sql:v1.2.0")
 	require.NoError(t, err)
-	assert.Equal(t, "cloud-sql", ref.Name)
+	assert.Equal(t, "components/cloud-sql", ref.Name, "a RegistryRef names the component by its resource name")
 	assert.Equal(t, "v1.2.0", ref.Reference)
 
 	ref, err = registryRef("cloud-sql@sha256:3f9a")
 	require.NoError(t, err)
-	assert.Equal(t, "cloud-sql", ref.Name)
+	assert.Equal(t, "components/cloud-sql", ref.Name, "a RegistryRef names the component by its resource name")
 	assert.Equal(t, "sha256:3f9a", ref.Reference, "the digest keeps its prefix, which is how the API tells it from a tag")
 }
 
@@ -507,7 +513,7 @@ func TestWriteDiff(t *testing.T) {
 		Revision: 4,
 		Components: []*changesetv1.ComponentDiff{
 			{
-				Component: "api", Action: changesetv1.EntryAction_ENTRY_ACTION_UPDATE,
+				Component: "api", Action: changesetv1.EntryAction_UPDATE,
 				OldVersion: &changesetv1.VersionRef{Reference: "1.3.0", Digest: "sha256:aaaaaaaaaaaaaaaa"},
 				NewVersion: &changesetv1.VersionRef{Reference: "sha256:bbbbbbbbbbbbbbbb", Digest: "sha256:bbbbbbbbbbbbbbbb"},
 				Paths: []*changesetv1.PathDiff{
@@ -517,7 +523,7 @@ func TestWriteDiff(t *testing.T) {
 				},
 				Violations: []*changesetv1.Violation{{Component: "api", Path: "replicas", Message: "must be <= 2"}},
 			},
-			{Component: "old-cache", Action: changesetv1.EntryAction_ENTRY_ACTION_DESTROY},
+			{Component: "old-cache", Action: changesetv1.EntryAction_DESTROY},
 		},
 	})
 	out := b.String()
@@ -555,7 +561,7 @@ func TestDiffShowsNestedValuesAtTheirOwnPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var b bytes.Buffer
 			writeDiff(&b, csID, &changesetv1.DiffChangeSetResponse{Components: []*changesetv1.ComponentDiff{{
-				Component: "web", Action: changesetv1.EntryAction_ENTRY_ACTION_UPDATE,
+				Component: "web", Action: changesetv1.EntryAction_UPDATE,
 				Paths: []*changesetv1.PathDiff{{DisplayPath: "ui", BeforePresent: tc.bp, BeforeJson: tc.b, AfterPresent: tc.ap, AfterJson: tc.a}},
 			}}})
 

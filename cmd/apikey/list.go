@@ -5,6 +5,7 @@ import (
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	apikeyv1 "go.admiral.io/sdk/proto/admiral/api/apikey/v1"
 )
@@ -26,9 +27,14 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
+			parent, err := ownKeys(cmd.Context(), c)
+			if err != nil {
+				return err
+			}
+
 			keys, next, err := flags.Pages(paging, func(token string) ([]*apikeyv1.ApiKey, string, error) {
 				resp, err := c.ApiKey().ListApiKeys(cmd.Context(), &apikeyv1.ListApiKeysRequest{
-					PageSize: paging.PageSize, PageToken: token,
+					Parent: parent, PageSize: paging.PageSize, PageToken: token,
 				})
 				if err != nil {
 					return nil, "", err
@@ -45,7 +51,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "api keys",
 				Items:         output.Messages(keys),
-				Name:          func(i int) string { return keys[i].Name },
+				Name:          func(i int) string { return names.Last(keys[i].GetName()) },
 				NextPageToken: next,
 			}, apiKeyTable.Render(p, keys...))
 		},

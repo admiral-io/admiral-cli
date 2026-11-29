@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.admiral.io/cli/internal/client"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
@@ -116,7 +117,7 @@ func Projects(opts *client.Options) Func {
 				}
 
 				for _, a := range resp.Projects {
-					out = append(out, Candidate{Name: a.Name, Description: a.Description})
+					out = append(out, Candidate{Name: names.Last(a.GetName()), Description: a.GetDescription()})
 				}
 
 				return resp.NextPageToken, nil
@@ -202,14 +203,14 @@ func Refs(opts *client.Options) Func {
 		}
 
 		return withClient(cmd, opts, toComplete, func(ctx context.Context, c sdkclient.AdmiralClient) ([]Candidate, error) {
-			resp, err := c.Registry().GetComponent(ctx, &registryv1.GetComponentRequest{Component: name})
+			resp, err := c.Registry().GetComponent(ctx, &registryv1.GetComponentRequest{Name: "components/" + name})
 			if err != nil {
 				return nil, err
 			}
 
-			out := make([]Candidate, 0, len(resp.Component.Tags))
-			for _, t := range resp.Component.Tags {
-				out = append(out, Candidate{Name: name + ":" + t.Name})
+			out := make([]Candidate, 0, len(resp.GetComponent().GetTags()))
+			for _, t := range resp.GetComponent().GetTags() {
+				out = append(out, Candidate{Name: name + ":" + names.Last(t.GetName())})
 			}
 
 			return out, nil
@@ -234,7 +235,7 @@ func Credentials(opts *client.Options) Func {
 				}
 
 				for _, cr := range resp.Credentials {
-					out = append(out, Candidate{Name: cr.Name, Description: cr.Description})
+					out = append(out, Candidate{Name: names.Last(cr.GetName()), Description: cr.GetDescription()})
 				}
 
 				return resp.NextPageToken, nil
@@ -261,7 +262,7 @@ func Sources(opts *client.Options) Func {
 				}
 
 				for _, s := range resp.Sources {
-					out = append(out, Candidate{Name: s.Name, Description: s.Location})
+					out = append(out, Candidate{Name: names.Last(s.GetName()), Description: s.GetLocation()})
 				}
 
 				return resp.NextPageToken, nil
@@ -286,7 +287,7 @@ func components(ctx context.Context, c sdkclient.AdmiralClient) ([]Candidate, er
 		}
 
 		for _, comp := range resp.Components {
-			out = append(out, Candidate{Name: comp.Name, Description: comp.Description})
+			out = append(out, Candidate{Name: names.Last(comp.GetName()), Description: comp.GetDescription()})
 		}
 
 		return resp.NextPageToken, nil
@@ -329,7 +330,7 @@ func noSpace(directive cobra.ShellCompDirective) cobra.ShellCompDirective {
 
 // envsIn lists the environments of app (a name or ID).
 func envsIn(ctx context.Context, c sdkclient.AdmiralClient, app string) ([]Candidate, error) {
-	appID, err := resolve.Project(ctx, c.Project(), app)
+	project, err := resolve.Project(ctx, c.Project(), app)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +339,7 @@ func envsIn(ctx context.Context, c sdkclient.AdmiralClient, app string) ([]Candi
 
 	err = paged(func(token string) (string, error) {
 		resp, err := c.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{
-			ProjectId: &appID,
+			Parent:    project,
 			PageSize:  pageSize,
 			PageToken: token,
 		})
@@ -347,7 +348,7 @@ func envsIn(ctx context.Context, c sdkclient.AdmiralClient, app string) ([]Candi
 		}
 
 		for _, e := range resp.Environments {
-			out = append(out, Candidate{Name: e.Name, Description: e.Description})
+			out = append(out, Candidate{Name: names.Last(e.GetName()), Description: e.GetDescription()})
 		}
 
 		return resp.NextPageToken, nil

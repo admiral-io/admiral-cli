@@ -58,7 +58,7 @@ when the upstream does not answer.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			if len(args) == 1 && src.Kind != sourcev1.Source_KIND_GIT {
+			if len(args) == 1 && src.Kind != sourcev1.Source_GIT {
 				return printArtifacts(cmd, c.Source(), p, src, paging)
 			}
 
@@ -95,7 +95,7 @@ func printArtifacts(cmd *cobra.Command, c sourcev1.SourceAPIClient, p *output.Pr
 
 	artifacts, next, err := flags.Pages(paging, func(token string) ([]*sourcev1.SourceArtifact, string, error) {
 		resp, err := c.ListSourceArtifacts(cmd.Context(), &sourcev1.ListSourceArtifactsRequest{
-			SourceId: src.Id, PageSize: paging.PageSize, PageToken: token,
+			Name: src.GetName(), PageSize: paging.PageSize, PageToken: token,
 		})
 		if err != nil {
 			return nil, "", err
@@ -123,7 +123,7 @@ func printVersions(cmd *cobra.Command, c sourcev1.SourceAPIClient, p *output.Pri
 
 	versions, next, err := flags.Pages(paging, func(token string) ([]*sourcev1.SourceVersion, string, error) {
 		resp, err := c.ListSourceVersions(cmd.Context(), &sourcev1.ListSourceVersionsRequest{
-			SourceId: src.Id, Artifact: artifact, PageSize: paging.PageSize, PageToken: token,
+			Name: src.GetName(), Artifact: artifact, PageSize: paging.PageSize, PageToken: token,
 		})
 		if err != nil {
 			return nil, "", err

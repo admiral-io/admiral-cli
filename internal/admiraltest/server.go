@@ -16,16 +16,20 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
+	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
-	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -62,10 +66,13 @@ func Shapes() []Shape {
 	return append(out, Shape{branch: 1, emptyLists: true})
 }
 
-// Server answers any RPC on any Admiral service with its current shape.
+// Server answers any RPC on any Admiral service with its current shape,
+// after checking the request against its protovalidate rules, so a request
+// name that breaks its proto pattern fails as the real API would fail it.
 type Server struct {
-	addr    string
-	current atomic.Pointer[Shape]
+	addr      string
+	current   atomic.Pointer[Shape]
+	validator protovalidate.Validator
 }
 
 // Start serves on a loopback port until the test ends, answering sparse
@@ -73,7 +80,12 @@ type Server struct {
 func Start(t testing.TB) *Server {
 	t.Helper()
 
-	s := &Server{}
+	v, err := protovalidate.New()
+	if err != nil {
+		t.Fatalf("admiraltest: validator: %v", err)
+	}
+
+	s := &Server{validator: v}
 	s.current.Store(&Shape{sparse: true, emptyLists: true})
 
 	lis, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
@@ -120,13 +132,23 @@ func (s *Server) handle(_ any, stream grpc.ServerStream) error {
 		return fmt.Errorf("no method %s", full)
 	}
 
+	in, err := protoregistry.GlobalTypes.FindMessageByName(md.Input().FullName())
+	if err != nil {
+		return err
+	}
+
 	for {
-		if err := stream.RecvMsg(dynamicpb.NewMessage(md.Input())); err != nil {
+		req := in.New().Interface()
+		if err := stream.RecvMsg(req); err != nil {
 			if errors.Is(err, io.EOF) {
 				break
 			}
 
 			return err
+		}
+
+		if err := s.validator.Validate(req); err != nil {
+			return status.Error(codes.InvalidArgument, err.Error())
 		}
 
 		if !md.IsStreamingClient() {
@@ -188,7 +210,12 @@ func fill(m protoreflect.Message, s Shape, depth int) {
 					continue
 				}
 
-				l.Append(scalar(f, s))
+				v := scalar(f, s)
+				if i == 1 {
+					v = second(v)
+				}
+
+				l.Append(v)
 			}
 
 			m.Set(f, protoreflect.ValueOfList(l))
@@ -220,10 +247,53 @@ func fill(m protoreflect.Message, s Shape, depth int) {
 // rename gives a list's second element its own name, so a command that
 // looks a name up finds exactly one match, as it would on a real server.
 func rename(m protoreflect.Message) {
-	if f := m.Descriptor().Fields().ByName("name"); f != nil && f.Kind() == protoreflect.StringKind && !f.IsList() {
-		m.Set(f, protoreflect.ValueOfString("y"))
+	f := m.Descriptor().Fields().ByName("name")
+	if f == nil || f.Kind() != protoreflect.StringKind || f.IsList() {
+		return
 	}
+
+	name := m.Get(f).String()
+	switch {
+	case strings.HasSuffix(name, "000000000001"):
+		name = strings.TrimSuffix(name, "1") + "2"
+	case name == "x" || strings.HasSuffix(name, "/x"):
+		name = strings.TrimSuffix(name, "x") + "y"
+	default:
+		name = "y"
+	}
+
+	m.Set(f, protoreflect.ValueOfString(name))
 }
+
+// resourceName fills a resource's name from its first pattern, each
+// segment a value its proto pattern accepts: projects/x/environments/x,
+// .../changesets/cs-000000000001. A message that is no resource gets "x".
+func resourceName(md protoreflect.MessageDescriptor) string {
+	res, ok := proto.GetExtension(md.Options(), annotations.E_Resource).(*annotations.ResourceDescriptor)
+	if !ok || res == nil || len(res.GetPattern()) == 0 {
+		return "x"
+	}
+
+	return patternVar.ReplaceAllStringFunc(res.GetPattern()[0], func(v string) string {
+		switch v = strings.Trim(v, "{}"); v {
+		case "revision":
+			return "1"
+		case "tag":
+			return "latest"
+		}
+
+		if p, ok := idPrefixes[v]; ok && typedSegment[v] {
+			return p + "-000000000001"
+		}
+
+		return "x"
+	})
+}
+
+var patternVar = regexp.MustCompile(`\{[a-z_]+\}`)
+
+// typedSegment are the collections whose names are uids, not slugs.
+var typedSegment = map[string]bool{"changeset": true, "run": true, "job": true, "user": true, "version": true, "invitation": true}
 
 // wellKnown fills the types whose meaning is in their value, so a
 // timestamp is a time and a struct holds a value.
@@ -292,8 +362,9 @@ func scalar(f protoreflect.FieldDescriptor, s Shape) protoreflect.Value {
 var idPrefixes = map[string]string{
 	"project": "prj", "environment": "env", "agent": "agt", "change_set": "cs", "changeset": "cs",
 	"run": "run", "revision": "rev", "job": "job", "service_account": "sa", "user": "usr",
-	"organization": "tnt", "assignment": "asg", "group": "grp", "issuer": "iss", "credential": "cred",
+	"organization": "org", "assignment": "asg", "group": "grp", "issuer": "iss", "credential": "cred",
 	"template": "cmp", "component": "cmp", "version": "ver", "api_key": "key", "key": "key",
+	"source": "src", "integration": "int", "connection": "int", "invitation": "inv",
 }
 
 func stringFor(f protoreflect.FieldDescriptor) string {
@@ -302,8 +373,10 @@ func stringFor(f protoreflect.FieldDescriptor) string {
 	case name == "next_page_token":
 		// A real list ends; a token on every page would page forever.
 		return ""
-	case name == "id":
+	case name == "id" || name == "uid":
 		return typedID(snake(string(f.ContainingMessage().Name())))
+	case name == "name":
+		return resourceName(f.ContainingMessage())
 	case strings.HasSuffix(name, "_id"):
 		return typedID(strings.TrimSuffix(name, "_id"))
 	case strings.HasSuffix(name, "_json"):
@@ -321,12 +394,43 @@ func stringFor(f protoreflect.FieldDescriptor) string {
 	return "x"
 }
 
+// typedID is a uid for kind, matched by its last word so latest_run and
+// reverts_change_set take run- and cs-.
 func typedID(kind string) string {
-	if p, ok := idPrefixes[kind]; ok {
-		return p + "-000000000001"
+	for k := kind; k != ""; {
+		if p, ok := idPrefixes[k]; ok {
+			return p + "-000000000001"
+		}
+
+		_, rest, ok := strings.Cut(k, "_")
+		if !ok {
+			break
+		}
+
+		k = rest
 	}
 
 	return "x-000000000001"
+}
+
+// second is a list's second scalar, distinct from the first, since many
+// lists must hold unique items.
+func second(v protoreflect.Value) protoreflect.Value {
+	str, ok := v.Interface().(string)
+	if !ok {
+		return v
+	}
+
+	switch {
+	case strings.HasSuffix(str, "1"):
+		str = strings.TrimSuffix(str, "1") + "2"
+	case strings.HasSuffix(str, "ab"):
+		str = strings.TrimSuffix(str, "ab") + "cd"
+	default:
+		str += "-2"
+	}
+
+	return protoreflect.ValueOfString(str)
 }
 
 func snake(camel string) string {

@@ -7,6 +7,7 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 )
@@ -37,18 +38,19 @@ changeset cannot be edited again.`,
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
+			csID := names.Last(csName)
 			if err := input.Confirm(cmd, yes, "Discard changeset "+csID); err != nil {
 				return err
 			}
 
 			if _, err := c.ChangeSet().DiscardChangeSet(cmd.Context(), &changesetv1.DiscardChangeSetRequest{
-				ChangeSetId: csID,
+				Name: csName,
 			}); err != nil {
 				return err
 			}

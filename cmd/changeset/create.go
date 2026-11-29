@@ -71,15 +71,15 @@ does.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			envID, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, env)
+			envName, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, env)
 			if err != nil {
 				return err
 			}
 
 			resp, err := c.ChangeSet().CreateChangeSet(cmd.Context(), &changesetv1.CreateChangeSetRequest{
-				EnvironmentId: envID,
-				ChangeSet:     &changesetv1.ChangeSet{Title: title, Description: description},
-				Edits:         es,
+				Parent:    envName,
+				ChangeSet: &changesetv1.ChangeSet{Title: title, Description: description},
+				Edits:     es,
 			})
 			if err != nil {
 				return err
@@ -87,13 +87,13 @@ does.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 			printWarnings(p.Err(), resp.Warnings, resp.Revision.GetViolations())
-			output.Confirmed(p.Err(), "changeset", resp.ChangeSet.Id, "created")
+			output.Confirmed(p.Err(), "changeset", resp.GetChangeSet().GetUid(), "created")
 
 			if po.plan {
 				return planRevision(cmd, opts, c.Run(), resp.ChangeSet, resp.Revision, po)
 			}
 
-			return p.PrintOne(resp.ChangeSet, resp.ChangeSet.Id, changeSetTable.Render(p, resp.ChangeSet))
+			return p.PrintOne(resp.ChangeSet, resp.GetChangeSet().GetUid(), changeSetTable.Render(p, resp.ChangeSet))
 		},
 	}
 

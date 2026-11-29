@@ -15,6 +15,6 @@ import (
 func TestCreateRefusedSaysWhoCan(t *testing.T) {
 	notFound := status.Error(codes.NotFound, "not found")
 	assert.Contains(t, cmderr.Hint(createRefused(notFound, false)), "An organization admin can create it, or grant you source creation.")
-	assert.Empty(t, cmderr.Hint(createRefused(notFound, true)), "a named integration may be what was not found")
+	assert.Empty(t, cmderr.Hint(createRefused(notFound, true)), "a named connection may be what was not found")
 	assert.Empty(t, cmderr.Hint(createRefused(status.Error(codes.AlreadyExists, "taken"), false)))
 }

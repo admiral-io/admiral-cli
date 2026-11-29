@@ -14,6 +14,7 @@ import (
 	"go.admiral.io/cli/internal/credentials"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
+	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
@@ -107,16 +108,16 @@ func TestListAllExcludesPageToken(t *testing.T) {
 func TestEnvironmentRowsSayWhatRunsWhere(t *testing.T) {
 	ago := timestamppb.New(time.Now().Add(-39 * time.Minute))
 	envs := []*environmentv1.Environment{
-		{Id: "env-dev000000001", Name: "dev", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-aaaaaaaaaaaa", AppliedAt: ago}},
-		{Id: "env-prod00000001", Name: "prod", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-bbbbbbbbbbbb", AppliedAt: ago},
+		{Uid: "env-dev000000001", Name: "projects/shop/environments/dev", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-aaaaaaaaaaaa", AppliedAt: ago}},
+		{Uid: "env-prod00000001", Name: "projects/shop/environments/prod", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-bbbbbbbbbbbb", AppliedAt: ago},
 			Hold: &environmentv1.Hold{ChangeSetId: "cs-cccccccccccc"}},
-		{Id: "env-stage0000001", Name: "staging"},
+		{Uid: "env-stage0000001", Name: "projects/shop/environments/staging"},
 	}
 	comps := []*environmentv1.EnvironmentComponent{
-		{EnvironmentId: "env-dev000000001", Name: "podinfo", Version: &changesetv1.VersionRef{Reference: "6.8.0", Digest: "sha256:3902c9ddbe75aaaa"}},
-		{EnvironmentId: "env-prod00000001", Name: "podinfo", Version: &changesetv1.VersionRef{VersionId: "ver-x", Digest: "sha256:d0659ccea357aaaa"}},
+		{Name: "projects/shop/environments/dev/components/podinfo", Version: &changesetv1.VersionRef{Reference: "6.8.0", Digest: "sha256:3902c9ddbe75aaaa"}},
+		{Name: "projects/shop/environments/prod/components/podinfo", Version: &changesetv1.VersionRef{VersionId: "ver-x", Digest: "sha256:d0659ccea357aaaa"}},
 	}
-	runs := []*runv1.Run{{EnvironmentId: "env-dev000000001", Status: runv1.Run_STATUS_APPLYING}}
+	runs := []*runv1.Run{{Name: "projects/shop/environments/dev/runs/run-000000000001", Status: runv1.Run_APPLYING}}
 
 	rows := environmentRows(envs, comps, nil, map[string][]string{"ver-x": {"6.7.1"}}, runs)
 	require.Equal(t, [][]string{
@@ -127,4 +128,13 @@ func TestEnvironmentRowsSayWhatRunsWhere(t *testing.T) {
 
 	rows = environmentRows(envs[:1], nil, errors.New("denied"), nil, nil)
 	require.Equal(t, "<unavailable>", rows[0][1])
+}
+
+// --name renames through RenameProject, from the name and etag the project
+// was read with, since a name is never updated in place.
+func TestRenameRequest(t *testing.T) {
+	req := renameRequest(&projectv1.Project{Name: "projects/billing-api", Etag: "W/1"}, "billing")
+	require.Equal(t, "projects/billing-api", req.GetName())
+	require.Equal(t, "billing", req.GetProjectId())
+	require.Equal(t, "W/1", req.GetEtag())
 }

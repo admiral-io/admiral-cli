@@ -51,24 +51,19 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			envID, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, env)
+			envName, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, env)
 			if err != nil {
 				return err
 			}
 
-			var byStatus string
-			if status != "" {
-				if byStatus, err = filter.Eq("status", "STATUS_"+strings.ToUpper(status)); err != nil {
-					return err
-				}
-			}
+			byStatus := statusFilter(status)
 
 			css, next, err := flags.Pages(paging, func(token string) ([]*changesetv1.ChangeSet, string, error) {
 				resp, err := c.ChangeSet().ListChangeSets(cmd.Context(), &changesetv1.ListChangeSetsRequest{
-					EnvironmentId: envID,
-					Filter:        byStatus,
-					PageSize:      paging.PageSize,
-					PageToken:     token,
+					Parent:    envName,
+					Filter:    byStatus,
+					PageSize:  paging.PageSize,
+					PageToken: token,
 				})
 				if err != nil {
 					return nil, "", err
@@ -86,7 +81,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 				Kind:          "changesets",
 				Scope:         envTarget,
 				Items:         output.Messages(css),
-				Name:          func(i int) string { return css[i].Id },
+				Name:          func(i int) string { return css[i].GetUid() },
 				NextPageToken: next,
 			}, changeSetTable.Render(p, css...))
 		},
@@ -96,4 +91,14 @@ func newListCmd(opts *client.Options) *cobra.Command {
 	flags.Paging(cmd, &paging)
 
 	return cmd
+}
+
+// statusFilter is the AIP-160 filter for a --status word: open is
+// status = OPEN.
+func statusFilter(status string) string {
+	if status == "" {
+		return ""
+	}
+
+	return filter.Enum("status", strings.ToUpper(status))
 }

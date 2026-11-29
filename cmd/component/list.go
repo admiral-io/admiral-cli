@@ -60,7 +60,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "components",
 				Items:         output.Messages(comps),
-				Name:          func(i int) string { return comps[i].Name },
+				Name:          func(i int) string { return last(comps[i].GetName()) },
 				NextPageToken: next,
 			}, componentTableWith(sourceNames(cmd, c.Source(), comps...)).Render(p, comps...))
 		},

@@ -82,8 +82,8 @@ func ApplyLabelPatch(existing map[string]string, patches []string) (map[string]s
 	return out, nil
 }
 
-// LabelFilter converts "key=value" strings into an API filter expression:
-// field['labels.region'] = 'us-east-1' AND field['labels.cloud'] = 'aws'.
+// LabelFilter converts "key=value" strings into an AIP-160 filter:
+// labels.region = "us-east-1" AND labels.cloud = "aws".
 func LabelFilter(labels []string) (string, error) {
 	if len(labels) == 0 {
 		return "", nil
@@ -96,12 +96,7 @@ func LabelFilter(labels []string) (string, error) {
 			return "", fmt.Errorf("invalid label format %q: expected key=value", l)
 		}
 
-		pred, err := filter.Eq("labels."+kv[0], kv[1])
-		if err != nil {
-			return "", err
-		}
-
-		parts = append(parts, pred)
+		parts = append(parts, filter.Label(kv[0], kv[1]))
 	}
 
 	return filter.And(parts...), nil

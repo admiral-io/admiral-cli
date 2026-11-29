@@ -7,6 +7,7 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	sourcev1 "go.admiral.io/sdk/proto/admiral/api/source/v1"
@@ -41,15 +42,15 @@ its provenance; nothing new comes through it.`,
 				return err
 			}
 
-			if err := input.Confirm(cmd, yes, "Delete source "+src.Name); err != nil {
+			if err := input.Confirm(cmd, yes, "Delete source "+names.Last(src.GetName())); err != nil {
 				return err
 			}
 
-			if _, err := c.Source().DeleteSource(cmd.Context(), &sourcev1.DeleteSourceRequest{SourceId: src.Id}); err != nil {
+			if _, err := c.Source().DeleteSource(cmd.Context(), &sourcev1.DeleteSourceRequest{Name: src.GetName(), Etag: src.GetEtag()}); err != nil {
 				return err
 			}
 
-			output.Confirmed(cmd.ErrOrStderr(), "source", src.Name, "deleted")
+			output.Confirmed(cmd.ErrOrStderr(), "source", names.Last(src.GetName()), "deleted")
 
 			return nil
 		},

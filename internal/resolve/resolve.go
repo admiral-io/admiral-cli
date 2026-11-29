@@ -1,8 +1,8 @@
-// Package resolve turns the name-or-ID a user typed into the UUID the API
-// wants. A UUID is used as-is; anything else is looked up by name inside
-// its parent scope. Misses and ambiguities are typed errors that carry the
-// scope and the command that lists the candidates, so the root can print a
-// remedy line.
+// Package resolve turns what a user typed into the resource name the API
+// wants. A slug builds the name directly, as web becomes projects/web; a
+// uid, which commands have always accepted, is looked up with a uid filter.
+// Misses are typed errors that carry the command that lists the
+// candidates, so the root can print a remedy line.
 package resolve
 
 import (
@@ -16,7 +16,8 @@ import (
 
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/filter"
-	apikeyv1 "go.admiral.io/sdk/proto/admiral/api/apikey/v1"
+	"go.admiral.io/cli/internal/names"
+	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
@@ -25,20 +26,11 @@ import (
 
 var idRE = regexp.MustCompile(`^([a-z]+)-[0-9a-z]{12}$`)
 
-// IsID reports whether s is a server id of the type prefix names, such as
-// `env-3k9x2m7qpl0a` for "env", rather than a name.
+// IsID reports whether s is a server uid of the type prefix names, such as
+// `env-3k9x2m7qpl0a` for "env", rather than a slug.
 func IsID(prefix, s string) bool {
 	m := idRE.FindStringSubmatch(s)
 	return m != nil && m[1] == prefix
-}
-
-// prefixOf is the id prefix of each kind byName resolves.
-var prefixOf = map[string]string{
-	"project":     "prj",
-	"environment": "env",
-	"credential":  "cred",
-	"API key":     "key",
-	"source":      "src",
 }
 
 // NotFoundError is returned when a name matches nothing in its scope.
@@ -84,160 +76,176 @@ func (e *AmbiguousError) Hint() string {
 	return "Pass an ID instead: " + strings.Join(e.IDs, ", ")
 }
 
-// App resolves a project name or ID.
-func Project(ctx context.Context, c projectv1.ProjectAPIClient, nameOrID string) (string, error) {
-	if nameOrID == "" {
+// Project resolves a project slug or prj- uid to projects/{project}. A
+// slug is read once, so a typo is a NotFoundError with its remedy rather
+// than a bare NotFound from whatever call uses the name next.
+func Project(ctx context.Context, c projectv1.ProjectAPIClient, ref string) (string, error) {
+	name, err := projectName(ctx, c, ref)
+	if err != nil || IsID("prj", ref) {
+		return name, err
+	}
+
+	_, err = c.GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
+
+	return name, found(err, &NotFoundError{Kind: "project", Name: ref, ListCommand: "project list"})
+}
+
+// projectName is Project without the read of a slug.
+func projectName(ctx context.Context, c projectv1.ProjectAPIClient, ref string) (string, error) {
+	if ref == "" {
 		return "", cmderr.UsageHint("Pass --project.", "no project specified")
 	}
 
-	return byName(ctx, "project", nameOrID, "", "project list", "",
+	return byRef(ctx, kind{"project", "prj", "projects/", "project list"}, ref, "",
 		func(ctx context.Context, f string) ([]*projectv1.Project, error) {
 			resp, err := c.ListProjects(ctx, &projectv1.ListProjectsRequest{Filter: f})
-			if err != nil {
-				return nil, err
-			}
-
-			return resp.Projects, nil
+			return resp.GetProjects(), err
 		},
-		func(a *projectv1.Project) string { return a.Name },
-		func(a *projectv1.Project) string { return a.Id },
+		func(p *projectv1.Project) string { return p.GetName() },
+		names.Project,
 	)
 }
 
-// Environment resolves an environment name or ID. An ID needs no
-// project; a name is looked up inside app (itself a name or ID). The
-// caller has already split a project/environment path with flags.EnvTarget.
-func Environment(ctx context.Context, envs environmentv1.EnvironmentAPIClient, apps projectv1.ProjectAPIClient, app, nameOrID string) (string, error) {
-	if IsID("env", nameOrID) {
-		return nameOrID, nil
+// found maps a read's NotFound to nf and wraps any other failure.
+func found(err error, nf *NotFoundError) error {
+	switch {
+	case err == nil:
+		return nil
+	case status.Code(err) == codes.NotFound:
+		return nf
+	default:
+		return fmt.Errorf("looking up %s %q: %w", nf.Kind, nf.Name, err)
 	}
+}
 
-	if nameOrID == "" {
+// Environment resolves an environment to projects/{p}/environments/{e}. A
+// uid needs no project; a slug is scoped by project, a slug or uid. The
+// caller has already split a project/environment path with flags.EnvTarget.
+func Environment(ctx context.Context, envs environmentv1.EnvironmentAPIClient, projects projectv1.ProjectAPIClient, project, ref string) (string, error) {
+	if ref == "" {
 		return "", cmderr.UsageHint("Pass --env as a name or project/environment.", "no environment specified")
 	}
 
-	if app == "" {
-		return "", cmderr.UsageHint("Pass --project or give the environment as project/environment.", "no project specified")
+	list := func(ctx context.Context, f string) ([]*environmentv1.Environment, error) {
+		resp, err := envs.ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{Parent: names.Project(names.Any), Filter: f})
+		return resp.GetEnvironments(), err
+	}
+	nameOf := func(e *environmentv1.Environment) string { return e.GetName() }
+	k := kind{"environment", "env", "projects/", "env list --project " + project}
+
+	if IsID("env", ref) {
+		return byRef(ctx, k, ref, "", list, nameOf, nil)
 	}
 
-	appID, err := Project(ctx, apps, app)
-	if err != nil {
-		return "", err
+	name, scope := ref, ""
+	if !strings.HasPrefix(ref, "projects/") {
+		if project == "" {
+			return "", cmderr.UsageHint("Pass --project or give the environment as project/environment.", "no project specified")
+		}
+
+		p, err := projectName(ctx, projects, project)
+		if err != nil {
+			return "", err
+		}
+
+		name, scope = p+"/environments/"+ref, fmt.Sprintf("in project %q", project)
 	}
 
-	return byName(ctx, "environment", nameOrID,
-		fmt.Sprintf("in project %q", app), "env list --project "+app, "",
-		func(ctx context.Context, f string) ([]*environmentv1.Environment, error) {
-			resp, err := envs.ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{ProjectId: &appID, Filter: f})
-			if err != nil {
-				return nil, err
-			}
+	_, err := envs.GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: name})
 
-			return resp.Environments, nil
-		},
-		func(e *environmentv1.Environment) string { return e.Name },
-		func(e *environmentv1.Environment) string { return e.Id },
-	)
+	return name, found(err, &NotFoundError{Kind: "environment", Name: ref, Scope: scope, ListCommand: k.listCommand})
 }
 
-// Credential resolves a credential name or ID.
-func Credential(ctx context.Context, c credentialv1.CredentialAPIClient, nameOrID string) (string, error) {
-	return byName(ctx, "credential", nameOrID, "", "credential list", "",
+// Credential resolves a credential slug or cred- uid to credentials/{c}.
+func Credential(ctx context.Context, c credentialv1.CredentialAPIClient, ref string) (string, error) {
+	return byRef(ctx, kind{"credential", "cred", "credentials/", "credential list"}, ref, "",
 		func(ctx context.Context, f string) ([]*credentialv1.Credential, error) {
 			resp, err := c.ListCredentials(ctx, &credentialv1.ListCredentialsRequest{Filter: f})
-			if err != nil {
-				return nil, err
-			}
-
-			return resp.Credentials, nil
+			return resp.GetCredentials(), err
 		},
-		func(c *credentialv1.Credential) string { return c.Name },
-		func(c *credentialv1.Credential) string { return c.Id },
+		func(c *credentialv1.Credential) string { return c.GetName() },
+		func(s string) string { return "credentials/" + s },
 	)
 }
 
-// PersonalAccessToken resolves a personal API key name or ID.
-func PersonalAccessToken(ctx context.Context, c apikeyv1.ApiKeyAPIClient, nameOrID string) (string, error) {
-	return byName(ctx, "API key", nameOrID, "", "apikey list", "",
-		func(ctx context.Context, f string) ([]*apikeyv1.ApiKey, error) {
-			resp, err := c.ListApiKeys(ctx, &apikeyv1.ListApiKeysRequest{Filter: f})
-			if err != nil {
-				return nil, err
-			}
-
-			return resp.ApiKeys, nil
+// Agent resolves an agent slug or agt- uid to agents/{a}.
+func Agent(ctx context.Context, c agentv1.AgentAPIClient, ref string) (string, error) {
+	return byRef(ctx, kind{"agent", "agt", "agents/", "agent list"}, ref, "",
+		func(ctx context.Context, f string) ([]*agentv1.Agent, error) {
+			resp, err := c.ListAgents(ctx, &agentv1.ListAgentsRequest{Filter: f})
+			return resp.GetAgents(), err
 		},
-		func(t *apikeyv1.ApiKey) string { return t.Name },
-		func(t *apikeyv1.ApiKey) string { return t.Id },
+		func(a *agentv1.Agent) string { return a.GetName() },
+		func(s string) string { return "agents/" + s },
 	)
 }
 
-// byName looks nameOrID up in a collection. list is called with a server
-// filter that combines scope with the name; results are re-checked
-// client-side so servers that ignore the filter still produce correct
-// answers.
-func byName[T any](
+// kind describes one collection byRef resolves in.
+type kind struct {
+	noun        string // "project"
+	uidPrefix   string // "prj"
+	namePrefix  string // "projects/", which marks a full name passed through
+	listCommand string // "project list"
+}
+
+// byRef returns ref's resource name. A full name passes through, a uid is
+// read with a uid filter, and a slug becomes fromSlug(ref) with no call.
+// fromSlug nil means a slug alone cannot name the resource.
+func byRef[T any](
 	ctx context.Context,
-	kind, nameOrID, scope, listCommand, scopeFilter string,
+	k kind, ref, scope string,
 	list func(ctx context.Context, filter string) ([]T, error),
 	nameOf func(T) string,
-	idOf func(T) string,
+	fromSlug func(string) string,
 ) (string, error) {
-	if IsID(prefixOf[kind], nameOrID) {
-		return nameOrID, nil
+	if ref == "" {
+		return "", cmderr.Usage("no %s specified", k.noun)
 	}
 
-	if nameOrID == "" {
-		return "", cmderr.Usage("no %s specified", kind)
+	if strings.HasPrefix(ref, k.namePrefix) {
+		return ref, nil
 	}
 
-	byName, err := filter.Eq("name", nameOrID)
-	if err != nil {
-		return "", err
-	}
-
-	items, err := list(ctx, filter.And(scopeFilter, byName))
-	if err != nil {
-		return "", fmt.Errorf("looking up %s %q: %w", kind, nameOrID, err)
-	}
-
-	var ids []string
-
-	for _, it := range items {
-		if nameOf(it) == nameOrID {
-			ids = append(ids, idOf(it))
+	if !IsID(k.uidPrefix, ref) {
+		if fromSlug == nil {
+			return "", cmderr.Usage("invalid %s %q", k.noun, ref)
 		}
+
+		return fromSlug(ref), nil
 	}
 
-	switch len(ids) {
-	case 0:
-		return "", &NotFoundError{Kind: kind, Name: nameOrID, Scope: scope, ListCommand: listCommand}
-	case 1:
-		return ids[0], nil
-	default:
-		return "", &AmbiguousError{Kind: kind, Name: nameOrID, IDs: ids}
+	items, err := list(ctx, filter.Eq("uid", ref))
+	if err != nil {
+		return "", fmt.Errorf("looking up %s %q: %w", k.noun, ref, err)
 	}
+
+	if len(items) == 0 {
+		return "", &NotFoundError{Kind: k.noun, Name: ref, Scope: scope, ListCommand: k.listCommand}
+	}
+
+	return nameOf(items[0]), nil
 }
 
-// Component resolves a registry component name or ID. Names are unique in
-// the registry, so this is one read rather than a filtered list.
-func Component(ctx context.Context, c registryv1.RegistryAPIClient, nameOrID string) (string, error) {
-	if IsID("cmp", nameOrID) {
-		return nameOrID, nil
+// Component reads a registry component by slug, uid or full name. Both a
+// slug and a uid address it directly, as components/{slug-or-uid}.
+func Component(ctx context.Context, c registryv1.RegistryAPIClient, ref string) (*registryv1.Component, error) {
+	if ref == "" {
+		return nil, cmderr.Usage("no component specified")
 	}
 
-	if nameOrID == "" {
-		return "", cmderr.Usage("no component specified")
+	name := ref
+	if !strings.HasPrefix(ref, "components/") {
+		name = "components/" + ref
 	}
 
-	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{Component: nameOrID})
+	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{Name: name})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			return "", &NotFoundError{Kind: "component", Name: nameOrID, ListCommand: "component list"}
+			return nil, &NotFoundError{Kind: "component", Name: ref, ListCommand: "component list"}
 		}
 
-		return "", fmt.Errorf("looking up component %q: %w", nameOrID, err)
+		return nil, fmt.Errorf("looking up component %q: %w", ref, err)
 	}
 
-	return resp.Component.Id, nil
+	return resp.GetComponent(), nil
 }

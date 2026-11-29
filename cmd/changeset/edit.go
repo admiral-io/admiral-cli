@@ -11,6 +11,7 @@ import (
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/valuesfile"
 	sdkclient "go.admiral.io/sdk/client"
@@ -22,6 +23,8 @@ const maxEdits = 100
 
 var (
 	changeSetIDPattern = regexp.MustCompile(`^cs-[0-9a-z]{12}$`)
+	// changeSetNamePattern is a changeset's full name; either segment may be -.
+	changeSetNamePattern = regexp.MustCompile(`^projects/[a-z0-9-]+/environments/[a-z0-9-]+/changesets/cs-[0-9a-z]{12}$`)
 	// componentPattern is 53 at most, Helm's limit on a release name,
 	// which a component's name becomes.
 	componentPattern = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,51}[a-z0-9])?$`)
@@ -104,25 +107,27 @@ func edits(cmd *cobra.Command, opts *client.Options, ref changeSetRef, ifRev *in
 		return err
 	}
 
-	c, csID, err := dial(cmd, opts, ref)
+	c, csName, err := dial(cmd, opts, ref)
 	if err != nil {
 		return err
 	}
 	defer c.Close() //nolint:errcheck
 
-	return send(cmd, opts, c, csID, ifRev, po, es...)
+	return send(cmd, opts, c, csName, ifRev, po, es...)
 }
 
 // send is edits once the changeset is known.
-func send(cmd *cobra.Command, opts *client.Options, c sdkclient.AdmiralClient, csID string, ifRev *int32, po planOptions, es ...*changesetv1.Edit) error {
+func send(cmd *cobra.Command, opts *client.Options, c sdkclient.AdmiralClient, csName string, ifRev *int32, po planOptions, es ...*changesetv1.Edit) error {
 	resp, err := c.ChangeSet().EditChangeSet(cmd.Context(), &changesetv1.EditChangeSetRequest{
-		ChangeSetId: csID,
-		IfRevision:  ifRev,
-		Edits:       es,
+		Name:       csName,
+		IfRevision: ifRev,
+		Edits:      es,
 	})
 	if err != nil {
 		return err
 	}
+
+	csID := names.Last(csName)
 
 	p := output.NewPrinter(cmd, opts.OutputFormat)
 	printWarnings(p.Err(), resp.Warnings, resp.Revision.GetViolations())
@@ -171,9 +176,9 @@ func setEdit(a valuesfile.Assignment, forceString bool) (*changesetv1.Edit, erro
 	}
 
 	return &changesetv1.Edit{Edit: &changesetv1.Edit_SetValue{SetValue: &changesetv1.SetValue{
-		Component: a.Component,
-		Path:      pathSegments(a.Path),
-		ValueJson: js,
+		Component:    a.Component,
+		PathSegments: pathSegments(a.Path),
+		ValueJson:    js,
 	}}}, nil
 }
 

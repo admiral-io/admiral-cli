@@ -19,7 +19,6 @@ import (
 	"go.admiral.io/cli/internal/credentials"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
-	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 	registryv1 "go.admiral.io/sdk/proto/admiral/api/registry/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
@@ -240,7 +239,7 @@ func TestTargetFlagsApply(t *testing.T) {
 func TestDescribeEnv(t *testing.T) {
 	yes := true
 	e := &environmentv1.Environment{
-		Name: "prod", Id: envID, Generation: 7,
+		Name: "projects/shop/environments/prod", Uid: envID, Generation: 7,
 		Agents: []*environmentv1.AgentAssignment{{
 			AgentId: "agt-aaaaaaaaaaaa", Id: "asg-111111111111",
 			Settings: &environmentv1.AgentAssignment_Kubernetes{Kubernetes: &environmentv1.KubernetesSettings{DefaultNamespace: "shop-prod", Prune: &yes}},
@@ -253,23 +252,23 @@ func TestDescribeEnv(t *testing.T) {
 		agentNames: map[string]string{"agt-aaaaaaaaaaaa": "prod-cluster"},
 		comps: []*environmentv1.EnvironmentComponent{
 			{
-				Name: "api", Version: &changesetv1.VersionRef{Reference: "v1.2.0", Digest: "sha256:abcdef0123456789"},
+				Name: "projects/shop/environments/prod/components/api", Version: &changesetv1.VersionRef{Reference: "v1.2.0", Digest: "sha256:abcdef0123456789"},
 				LastApply: &environmentv1.LastApply{AppliedAt: timestamppb.New(time.Now().Add(-2 * time.Hour))},
 			},
-			{Name: "web", Version: &changesetv1.VersionRef{VersionId: "ver-web", Digest: "sha256:3902c9ddbe75aaaa"}},
-			{Name: "db", Version: &changesetv1.VersionRef{VersionId: "ver-db", Digest: "sha256:ffffeeeeddddcccc"}},
+			{Name: "projects/shop/environments/prod/components/web", Version: &changesetv1.VersionRef{VersionId: "ver-web", Digest: "sha256:3902c9ddbe75aaaa"}},
+			{Name: "projects/shop/environments/prod/components/db", Version: &changesetv1.VersionRef{VersionId: "ver-db", Digest: "sha256:ffffeeeeddddcccc"}},
 		},
 		tags:         map[string][]string{"ver-web": {"6.8.0"}},
-		runs:         []*runv1.Run{{Id: "run-applyingnow1", ChangeSetId: "cs-5555bbbb6666", Status: runv1.Run_STATUS_APPLYING}},
+		runs:         []*runv1.Run{{Uid: "run-applyingnow1", ChangeSetId: "cs-5555bbbb6666", Status: runv1.Run_APPLYING}},
 		runTitles:    map[string]string{"cs-5555bbbb6666": "admiral-site 9d114fd"},
 		moreRuns:     true,
-		holdRun:      &runv1.Run{Id: "run-held00000001"},
+		holdRun:      &runv1.Run{Uid: "run-held00000001"},
 		lastApplyRun: &runv1.Run{Apply: &runv1.ApplyPhase{AppliedBy: &commonv1.ActorRef{Id: "usr-s0jg9fam3x0x", DisplayName: "Ada Lovelace"}}},
 	}
 
 	var b bytes.Buffer
 
-	d := describeEnv(e, &projectv1.Project{Name: "shop"}, sec)
+	d := describeEnv(e, sec)
 	require.NoError(t, d.Render(&b))
 	out := b.String()
 	require.Regexp(t, `Generation:\s+7`, out)
@@ -289,7 +288,7 @@ func TestDescribeEnv(t *testing.T) {
 	sec.moreRuns = false
 
 	b.Reset()
-	require.NoError(t, describeEnv(e, &projectv1.Project{Name: "shop"}, sec).Render(&b))
+	require.NoError(t, describeEnv(e, sec).Render(&b))
 	require.NotContains(t, b.String(), "most recent runs")
 }
 
@@ -347,7 +346,7 @@ func TestInfraFlagsApply(t *testing.T) {
 	paths, err := parse(e, "--engine", "opentofu@1.10.6", "--backend", "gcs", "--backend-config", "bucket=acme-tfstate")
 	require.NoError(t, err)
 	require.Equal(t, []string{"infra_engine", "infra_backend"}, paths)
-	require.Equal(t, registryv1.InfraEngine_INFRA_ENGINE_OPENTOFU, e.GetInfraEngine().GetEngine())
+	require.Equal(t, registryv1.InfraEngineVersion_OPENTOFU, e.GetInfraEngine().GetEngine())
 	require.Equal(t, "1.10.6", e.GetInfraEngine().GetVersion())
 	require.Equal(t, "gcs", e.GetInfraBackend().GetType())
 	require.Equal(t, "acme-tfstate", e.GetInfraBackend().GetConfig().GetFields()["bucket"].GetStringValue())
@@ -373,7 +372,7 @@ func TestInfraFlagsApply(t *testing.T) {
 func TestDescribeShowsTerraformSettings(t *testing.T) {
 	render := func(e *environmentv1.Environment) string {
 		var b bytes.Buffer
-		require.NoError(t, describeEnv(e, &projectv1.Project{Name: "net"}, envSections{}).Render(&b))
+		require.NoError(t, describeEnv(e, envSections{}).Render(&b))
 
 		return b.String()
 	}
@@ -383,7 +382,7 @@ func TestDescribeShowsTerraformSettings(t *testing.T) {
 	require.Regexp(t, `agt-cccccccccccc\s+asg-222222222222\s+<none>`, render(infra), "an infra agent has no Kubernetes settings")
 
 	e := &environmentv1.Environment{Name: "prod",
-		InfraEngine: &registryv1.InfraEngineVersion{Engine: registryv1.InfraEngine_INFRA_ENGINE_TERRAFORM, Version: "1.9.8"},
+		InfraEngine: &registryv1.InfraEngineVersion{Engine: registryv1.InfraEngineVersion_TERRAFORM, Version: "1.9.8"},
 	}
 
 	var err error
@@ -400,7 +399,9 @@ func TestDescribeShowsTerraformSettings(t *testing.T) {
 // it, so describe names the values set (never their contents) and points
 // at 'env values' for them.
 func TestDescribeNamesTheValuesEachComponentSets(t *testing.T) {
-	comps := []*environmentv1.EnvironmentComponent{{Name: "api"}, {Name: "web"}, {Name: "db"}}
+	const under = "projects/shop/environments/prod/components/"
+
+	comps := []*environmentv1.EnvironmentComponent{{Name: under + "api"}, {Name: under + "web"}, {Name: under + "db"}}
 	sec := envSections{comps: comps, values: map[string]setValues{
 		"api": {paths: []string{"image.tag", "ingress.host", "replicaCount", "resources.limits.memory"}},
 		"web": {},
@@ -408,7 +409,7 @@ func TestDescribeNamesTheValuesEachComponentSets(t *testing.T) {
 	}}
 
 	var b bytes.Buffer
-	require.NoError(t, describeEnv(&environmentv1.Environment{Name: "prod"}, &projectv1.Project{Name: "shop"}, sec).Render(&b))
+	require.NoError(t, describeEnv(&environmentv1.Environment{Name: "projects/shop/environments/prod"}, sec).Render(&b))
 	out := b.String()
 	require.Regexp(t, `api:\n\s+Values:\s+4 set: image.tag, ingress.host, replicaCount, \+1`, out)
 	require.Regexp(t, `web:\n\s+Values:\s+none set`, out)
@@ -438,17 +439,17 @@ func TestTrackFlagApply(t *testing.T) {
 	paths, err := parse(e, "--track", "branch=main")
 	require.NoError(t, err)
 	require.Equal(t, []string{"tracking"}, paths)
-	require.Equal(t, environmentv1.Tracking_KIND_BRANCH, e.GetTracking().GetKind())
+	require.Equal(t, environmentv1.Tracking_BRANCH, e.GetTracking().GetKind())
 	require.Equal(t, "main", e.GetTracking().GetPattern())
 	require.Equal(t, "branch=main", trackingName(e.GetTracking()))
 
 	e = &environmentv1.Environment{}
 	_, err = parse(e, "--track", "range=>=1.4.0 <2.0.0")
 	require.NoError(t, err)
-	require.Equal(t, environmentv1.Tracking_KIND_RANGE, e.GetTracking().GetKind())
+	require.Equal(t, environmentv1.Tracking_RANGE, e.GetTracking().GetKind())
 	require.Equal(t, ">=1.4.0 <2.0.0", e.GetTracking().GetPattern())
 
-	e = &environmentv1.Environment{Tracking: &environmentv1.Tracking{Kind: environmentv1.Tracking_KIND_TAG, Pattern: "v*"}}
+	e = &environmentv1.Environment{Tracking: &environmentv1.Tracking{Kind: environmentv1.Tracking_TAG, Pattern: "v*"}}
 	paths, err = parse(e, "--track", "none")
 	require.NoError(t, err)
 	require.Equal(t, []string{"tracking"}, paths)
@@ -469,12 +470,12 @@ func TestTrackFlagApply(t *testing.T) {
 	e = &environmentv1.Environment{}
 	_, err = parse(e, "--track", "branch=main", "--after-merge", "wait")
 	require.NoError(t, err)
-	require.Equal(t, environmentv1.Tracking_AFTER_MERGE_WAIT, e.GetTracking().GetAfterMerge())
+	require.Equal(t, environmentv1.Tracking_WAIT, e.GetTracking().GetAfterMerge())
 	require.Equal(t, "branch=main (wait after merge)", trackingName(e.GetTracking()))
 	paths, err = parse(e, "--after-merge", "apply")
 	require.NoError(t, err)
 	require.Equal(t, []string{"tracking"}, paths)
-	require.Equal(t, environmentv1.Tracking_AFTER_MERGE_APPLY, e.GetTracking().GetAfterMerge())
+	require.Equal(t, environmentv1.Tracking_APPLY, e.GetTracking().GetAfterMerge())
 	require.Equal(t, "main", e.GetTracking().GetPattern(), "the policy itself is kept")
 
 	_, err = parse(&environmentv1.Environment{}, "--after-merge", "wait")

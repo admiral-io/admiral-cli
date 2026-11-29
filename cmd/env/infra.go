@@ -14,9 +14,9 @@ import (
 	registryv1 "go.admiral.io/sdk/proto/admiral/api/registry/v1"
 )
 
-var engines = map[string]registryv1.InfraEngine{
-	"terraform": registryv1.InfraEngine_INFRA_ENGINE_TERRAFORM,
-	"opentofu":  registryv1.InfraEngine_INFRA_ENGINE_OPENTOFU,
+var engines = map[string]registryv1.InfraEngineVersion_Engine{
+	"terraform": registryv1.InfraEngineVersion_TERRAFORM,
+	"opentofu":  registryv1.InfraEngineVersion_OPENTOFU,
 }
 
 // infraFlags are where an environment's Terraform components keep their

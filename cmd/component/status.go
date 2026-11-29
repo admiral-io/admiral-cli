@@ -45,8 +45,8 @@ with restore.`,
   admiral component deprecate cloud-sql:v1.2.0 --reason "use v1.3.0"
   admiral component deprecate cloud-sql@sha256:3f9a... --reason "use v1.3.0"`,
 		done:      "deprecated",
-		component: registryv1.Component_STATUS_DEPRECATED,
-		version:   registryv1.Version_STATUS_DEPRECATED,
+		component: registryv1.Component_DEPRECATED,
+		version:   registryv1.Version_DEPRECATED,
 	}
 	revokeVerb = statusVerb{
 		use:   "revoke",
@@ -59,7 +59,7 @@ keep running and see the reason as a warning. Undo with restore.`,
 		example: `  admiral component revoke cloud-sql@sha256:3f9a... \
     --reason "CVE-2026-1234 in vendored submodule"`,
 		done:    "revoked",
-		version: registryv1.Version_STATUS_REVOKED,
+		version: registryv1.Version_REVOKED,
 	}
 	restoreVerb = statusVerb{
 		use:   "restore",
@@ -72,8 +72,8 @@ A version's reason is recorded, as it is for deprecate and revoke.`,
 		example: `  admiral component restore cloud-sql
   admiral component restore cloud-sql@sha256:3f9a... --reason "false positive"`,
 		done:      "restored",
-		component: registryv1.Component_STATUS_ACTIVE,
-		version:   registryv1.Version_STATUS_PUBLISHED,
+		component: registryv1.Component_ACTIVE,
+		version:   registryv1.Version_PUBLISHED,
 	}
 )
 
@@ -111,7 +111,7 @@ func newStatusCmd(opts *client.Options, v statusVerb) *cobra.Command {
 				return cmderr.Usage("%q names no version; use <name>:<tag> or <name>@<digest>", args[0])
 			case ref != "" && successor != "":
 				return cmderr.Usage("--successor applies to a component, not a version")
-			case reason == "" && (ref != "" || v.component == registryv1.Component_STATUS_DEPRECATED):
+			case reason == "" && (ref != "" || v.component == registryv1.Component_DEPRECATED):
 				return cmderr.Usage("--reason is required")
 			}
 
@@ -125,18 +125,19 @@ func newStatusCmd(opts *client.Options, v statusVerb) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			componentID, err := resolve.Component(cmd.Context(), c.Registry(), name)
+			comp, err := resolve.Component(cmd.Context(), c.Registry(), name)
 			if err != nil {
 				return err
 			}
 
+			name = last(comp.GetName())
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
 			if ref == "" {
-				return setComponentStatus(cmd, p, c, v, componentID, name, reason, successor, yes)
+				return setComponentStatus(cmd, p, c, v, comp.GetName(), name, reason, successor, yes)
 			}
 
-			digest, err := digestOf(cmd.Context(), c, componentID, ref)
+			digest, err := digestOf(cmd.Context(), c, comp.GetName(), ref)
 			if err != nil {
 				return err
 			}
@@ -147,7 +148,7 @@ func newStatusCmd(opts *client.Options, v statusVerb) *cobra.Command {
 			}
 
 			resp, err := c.Registry().SetVersionStatus(cmd.Context(), &registryv1.SetVersionStatusRequest{
-				ComponentId: componentID, Digest: digest, Status: v.version, Reason: reason,
+				Name: comp.GetName() + "/versions/" + digest, Status: v.version, Reason: reason,
 			})
 			if err != nil {
 				return err
@@ -161,7 +162,7 @@ func newStatusCmd(opts *client.Options, v statusVerb) *cobra.Command {
 
 	cmd.Flags().StringVar(&reason, "reason", "", "why; shown to anyone who adopts it and to every environment running it")
 
-	if v.component == registryv1.Component_STATUS_DEPRECATED {
+	if v.component == registryv1.Component_DEPRECATED {
 		cmd.Flags().StringVar(&successor, "successor", "", "the component to use instead, by name or ID")
 		complete.Flag(cmd, "successor", complete.Components(opts))
 	}
@@ -171,16 +172,16 @@ func newStatusCmd(opts *client.Options, v statusVerb) *cobra.Command {
 	return cmd
 }
 
-func setComponentStatus(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient, v statusVerb, componentID, name, reason, successor string, yes bool) error {
+func setComponentStatus(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient, v statusVerb, component, name, reason, successor string, yes bool) error {
 	var successorID string
 
 	if successor != "" {
-		id, err := resolve.Component(cmd.Context(), c.Registry(), successor)
+		next, err := resolve.Component(cmd.Context(), c.Registry(), successor)
 		if err != nil {
 			return err
 		}
 
-		successorID = id
+		successorID = next.GetUid()
 	}
 
 	if err := input.Confirm(cmd, yes, fmt.Sprintf("%s %s", v.verb, name)); err != nil {
@@ -188,25 +189,25 @@ func setComponentStatus(cmd *cobra.Command, p *output.Printer, c sdkclient.Admir
 	}
 
 	resp, err := c.Registry().SetComponentStatus(cmd.Context(), &registryv1.SetComponentStatusRequest{
-		ComponentId: componentID, Status: v.component, Reason: reason, SuccessorComponentId: successorID,
+		Name: component, Status: v.component, Reason: reason, SuccessorComponentId: successorID,
 	})
 	if err != nil {
 		return err
 	}
 
-	output.Confirmed(p.Err(), "component", resp.Component.Name, v.done)
+	output.Confirmed(p.Err(), "component", last(resp.GetComponent().GetName()), v.done)
 
-	return p.PrintOne(resp.Component, resp.Component.Name, componentTable.Render(p, resp.Component))
+	return p.PrintOne(resp.Component, last(resp.GetComponent().GetName()), componentTable.Render(p, resp.Component))
 }
 
 // digestOf is the digest a reference names. A digest is its own answer; a
-// tag or version id is looked up.
-func digestOf(ctx context.Context, c sdkclient.AdmiralClient, componentID, ref string) (string, error) {
+// tag or version uid is looked up under component, components/{c}.
+func digestOf(ctx context.Context, c sdkclient.AdmiralClient, component, ref string) (string, error) {
 	if strings.HasPrefix(ref, "sha256:") {
 		return ref, nil
 	}
 
-	resp, err := c.Registry().GetVersion(ctx, &registryv1.GetVersionRequest{ComponentId: componentID, Reference: ref})
+	resp, err := c.Registry().GetVersion(ctx, &registryv1.GetVersionRequest{Name: component + "/versions/" + ref})
 	if err != nil {
 		return "", err
 	}

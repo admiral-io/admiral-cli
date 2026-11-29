@@ -28,7 +28,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			resp, err := c.Registry().GetComponent(cmd.Context(), &registryv1.GetComponentRequest{Component: args[0]})
+			resp, err := c.Registry().GetComponent(cmd.Context(), &registryv1.GetComponentRequest{Name: componentName(args[0])})
 			if err != nil {
 				return err
 			}
@@ -36,7 +36,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 			names := sourceNames(cmd, c.Source(), resp.Component)
 
-			return p.PrintOne(resp.Component, resp.Component.Name, componentTableWith(names).Render(p, resp.Component))
+			return p.PrintOne(resp.Component, last(resp.GetComponent().GetName()), componentTableWith(names).Render(p, resp.Component))
 		},
 	}
 

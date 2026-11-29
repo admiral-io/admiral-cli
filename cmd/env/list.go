@@ -7,6 +7,7 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -48,14 +49,14 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			resolvedAppID, err := resolve.Project(cmd.Context(), c.Project(), app)
+			project, err := resolve.Project(cmd.Context(), c.Project(), app)
 			if err != nil {
 				return err
 			}
 
 			envs, next, err := flags.Pages(paging, func(token string) ([]*environmentv1.Environment, string, error) {
 				resp, err := c.Environment().ListEnvironments(cmd.Context(), &environmentv1.ListEnvironmentsRequest{
-					ProjectId: &resolvedAppID,
+					Parent:    project,
 					PageSize:  paging.PageSize,
 					PageToken: token,
 				})
@@ -74,7 +75,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "environments",
 				Items:         output.Messages(envs),
-				Name:          func(i int) string { return envs[i].Name },
+				Name:          func(i int) string { return names.Last(envs[i].GetName()) },
 				NextPageToken: next,
 			}, envTable.Render(p, envs...))
 		},
