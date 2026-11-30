@@ -82,7 +82,7 @@ func TestIsID(t *testing.T) {
 	require.False(t, IsID("prj", projectUID+"x"))
 }
 
-func TestProject_SlugIsReadByName(t *testing.T) {
+func TestProject_NameIsReadByName(t *testing.T) {
 	c := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, Name: "projects/shop"}}}
 	name, err := Project(context.Background(), c, "shop")
 	require.NoError(t, err)
@@ -92,11 +92,11 @@ func TestProject_SlugIsReadByName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop", name, "a full name passes through")
 	require.Equal(t, []string{"projects/shop", "projects/shop"}, c.got)
-	require.Empty(t, c.filter, "a slug needs no list")
+	require.Empty(t, c.filter, "a name needs no list")
 }
 
 // A typo is a NotFoundError with its remedy, not the server's bare NotFound.
-func TestProject_SlugTypoNamesTheRemedy(t *testing.T) {
+func TestProject_NameTypoNamesTheRemedy(t *testing.T) {
 	_, err := Project(context.Background(), &projectClient{}, "shpo")
 	require.EqualError(t, err, `project "shpo" not found`)
 	require.Equal(t, "To see projects, run: admiral project list", cmderr.Hint(err))
@@ -139,14 +139,14 @@ func TestEnvironment_UIDNeedsNoProject(t *testing.T) {
 	require.Equal(t, `uid = "env-3h8w1n6r0t5z"`, envs.filter)
 }
 
-func TestEnvironment_SlugNeedsProject(t *testing.T) {
+func TestEnvironment_NameNeedsProject(t *testing.T) {
 	_, err := Environment(context.Background(), &envClient{}, &projectClient{}, "", "prod")
 	require.EqualError(t, err, "no project specified")
 	require.Equal(t, cmderr.ExitUsage, cmderr.Code(err))
 	require.Equal(t, "Pass --project or give the environment as project/environment.", cmderr.Hint(err))
 }
 
-func TestEnvironment_SlugIsReadByName(t *testing.T) {
+func TestEnvironment_NameIsReadByName(t *testing.T) {
 	envs := &envClient{envs: []*environmentv1.Environment{{Uid: envUID, Name: "projects/shop/environments/prod"}}}
 	name, err := Environment(context.Background(), envs, noCalls, "shop", "prod")
 	require.NoError(t, err)
@@ -159,7 +159,7 @@ func TestEnvironment_SlugIsReadByName(t *testing.T) {
 	require.Equal(t, "projects/shop/environments/prod", name, "the project may be a uid")
 }
 
-func TestEnvironment_SlugTypoNamesTheRemedy(t *testing.T) {
+func TestEnvironment_NameTypoNamesTheRemedy(t *testing.T) {
 	_, err := Environment(context.Background(), &envClient{}, noCalls, "shop", "prd")
 	require.EqualError(t, err, `environment "prd" not found in project "shop"`)
 	require.Equal(t, "To see environments, run: admiral env list --project shop", cmderr.Hint(err))

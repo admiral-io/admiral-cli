@@ -108,8 +108,8 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 	return cmd
 }
 
-// createRequest creates e as project/slug: the slug is the environment id,
+// createRequest creates e as project/name: the name is the environment id,
 // and e carries no name of its own.
-func createRequest(project, slug string, e *environmentv1.Environment) *environmentv1.CreateEnvironmentRequest {
-	return &environmentv1.CreateEnvironmentRequest{Parent: project, EnvironmentId: slug, Environment: e}
+func createRequest(project, name string, e *environmentv1.Environment) *environmentv1.CreateEnvironmentRequest {
+	return &environmentv1.CreateEnvironmentRequest{Parent: project, EnvironmentId: name, Environment: e}
 }

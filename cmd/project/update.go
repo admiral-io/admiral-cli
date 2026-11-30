@@ -124,7 +124,7 @@ pass are changed.`,
 	return cmd
 }
 
-// renameRequest renames project to the slug newName, guarded by the etag
+// renameRequest renames project to the name newName, guarded by the etag
 // it was read with.
 func renameRequest(project *projectv1.Project, newName string) *projectv1.RenameProjectRequest {
 	return &projectv1.RenameProjectRequest{Name: project.GetName(), ProjectId: newName, Etag: project.GetEtag()}

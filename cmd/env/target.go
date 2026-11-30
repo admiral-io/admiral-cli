@@ -124,7 +124,7 @@ func (t *targetFlags) apply(ctx context.Context, cmd *cobra.Command, agents agen
 }
 
 // agentUID is the agt- uid an assignment holds, for an agent named by
-// slug or uid. A slug is read once to learn it.
+// name or uid. A name is read once to learn it.
 func agentUID(ctx context.Context, agents agentv1.AgentAPIClient, ref string) (string, error) {
 	if resolve.IsID("agt", ref) {
 		return ref, nil

@@ -49,17 +49,17 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 			}
 
 			a := resp.GetProject()
-			slug := names.Last(a.GetName())
+			short := names.Last(a.GetName())
 
 			envs, envErr := c.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{Parent: a.GetName(), PageSize: 100})
 
 			// The project's runs and components, across its environments.
-			runs, runErr := c.Run().ListRuns(ctx, &runv1.ListRunsRequest{Parent: names.Environment(slug, names.Any), PageSize: 5})
+			runs, runErr := c.Run().ListRuns(ctx, &runv1.ListRunsRequest{Parent: names.Environment(short, names.Any), PageSize: 5})
 
 			var comps []*environmentv1.EnvironmentComponent
 
 			compResp, compErr := c.Environment().ListEnvironmentComponents(ctx, &environmentv1.ListEnvironmentComponentsRequest{
-				Parent: names.Environment(slug, names.Any), PageSize: 100,
+				Parent: names.Environment(short, names.Any), PageSize: 100,
 			})
 			if compErr == nil {
 				comps = compResp.GetComponents()
@@ -73,7 +73,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 			tags := resolve.VersionTags(ctx, c.Registry(), refs)
 
 			d := output.NewDescribe()
-			d.Field("Name", slug)
+			d.Field("Name", short)
 			d.Field("ID", a.GetUid())
 			d.Field("Description", a.Description)
 			d.Fields("Labels", output.LabelLines(a.Labels))
@@ -105,7 +105,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintDescribe(d, "admiral project get "+slug)
+			return p.PrintDescribe(d, "admiral project get "+short)
 		},
 	}
 

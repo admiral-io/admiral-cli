@@ -33,7 +33,7 @@ minutes, once its current access token expires.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			// Under the caller's own user, so a slug never reaches another's key.
+			// Under the caller's own user, so a short name never reaches another's key.
 			parent, err := ownKeys(cmd.Context(), c)
 			if err != nil {
 				return err

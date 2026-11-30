@@ -1,5 +1,5 @@
 // Package resolve turns what a user typed into the resource name the API
-// wants. A slug builds the name directly, as web becomes projects/web; a
+// wants. A name builds the resource name directly, as web becomes projects/web; a
 // uid, which commands have always accepted, is looked up with a uid filter.
 // Misses are typed errors that carry the command that lists the
 // candidates, so the root can print a remedy line.
@@ -27,7 +27,7 @@ import (
 var idRE = regexp.MustCompile(`^([a-z]+)-[0-9a-z]{12}$`)
 
 // IsID reports whether s is a server uid of the type prefix names, such as
-// `env-3k9x2m7qpl0a` for "env", rather than a slug.
+// `env-3k9x2m7qpl0a` for "env", rather than a name.
 func IsID(prefix, s string) bool {
 	m := idRE.FindStringSubmatch(s)
 	return m != nil && m[1] == prefix
@@ -76,8 +76,8 @@ func (e *AmbiguousError) Hint() string {
 	return "Pass an ID instead: " + strings.Join(e.IDs, ", ")
 }
 
-// Project resolves a project slug or prj- uid to projects/{project}. A
-// slug is read once, so a typo is a NotFoundError with its remedy rather
+// Project resolves a project name or prj- uid to projects/{project}. A
+// name is read once, so a typo is a NotFoundError with its remedy rather
 // than a bare NotFound from whatever call uses the name next.
 func Project(ctx context.Context, c projectv1.ProjectAPIClient, ref string) (string, error) {
 	name, err := projectName(ctx, c, ref)
@@ -90,7 +90,7 @@ func Project(ctx context.Context, c projectv1.ProjectAPIClient, ref string) (str
 	return name, found(err, &NotFoundError{Kind: "project", Name: ref, ListCommand: "project list"})
 }
 
-// projectName is Project without the read of a slug.
+// projectName is Project without the read of a name.
 func projectName(ctx context.Context, c projectv1.ProjectAPIClient, ref string) (string, error) {
 	if ref == "" {
 		return "", cmderr.UsageHint("Pass --project.", "no project specified")
@@ -119,7 +119,7 @@ func found(err error, nf *NotFoundError) error {
 }
 
 // Environment resolves an environment to projects/{p}/environments/{e}. A
-// uid needs no project; a slug is scoped by project, a slug or uid. The
+// uid needs no project; a name is scoped by project, a name or uid. The
 // caller has already split a project/environment path with flags.EnvTarget.
 func Environment(ctx context.Context, envs environmentv1.EnvironmentAPIClient, projects projectv1.ProjectAPIClient, project, ref string) (string, error) {
 	if ref == "" {
@@ -156,7 +156,7 @@ func Environment(ctx context.Context, envs environmentv1.EnvironmentAPIClient, p
 	return name, found(err, &NotFoundError{Kind: "environment", Name: ref, Scope: scope, ListCommand: k.listCommand})
 }
 
-// Credential resolves a credential slug or cred- uid to credentials/{c}.
+// Credential resolves a credential name or cred- uid to credentials/{c}.
 func Credential(ctx context.Context, c credentialv1.CredentialAPIClient, ref string) (string, error) {
 	return byRef(ctx, kind{"credential", "cred", "credentials/", "credential list"}, ref, "",
 		func(ctx context.Context, f string) ([]*credentialv1.Credential, error) {
@@ -168,7 +168,7 @@ func Credential(ctx context.Context, c credentialv1.CredentialAPIClient, ref str
 	)
 }
 
-// Agent resolves an agent slug or agt- uid to agents/{a}.
+// Agent resolves an agent name or agt- uid to agents/{a}.
 func Agent(ctx context.Context, c agentv1.AgentAPIClient, ref string) (string, error) {
 	return byRef(ctx, kind{"agent", "agt", "agents/", "agent list"}, ref, "",
 		func(ctx context.Context, f string) ([]*agentv1.Agent, error) {
@@ -189,14 +189,14 @@ type kind struct {
 }
 
 // byRef returns ref's resource name. A full name passes through, a uid is
-// read with a uid filter, and a slug becomes fromSlug(ref) with no call.
-// fromSlug nil means a slug alone cannot name the resource.
+// read with a uid filter, and a name becomes fromName(ref) with no call.
+// fromName nil means a name alone cannot name the resource.
 func byRef[T any](
 	ctx context.Context,
 	k kind, ref, scope string,
 	list func(ctx context.Context, filter string) ([]T, error),
 	nameOf func(T) string,
-	fromSlug func(string) string,
+	fromName func(string) string,
 ) (string, error) {
 	if ref == "" {
 		return "", cmderr.Usage("no %s specified", k.noun)
@@ -207,11 +207,11 @@ func byRef[T any](
 	}
 
 	if !IsID(k.uidPrefix, ref) {
-		if fromSlug == nil {
+		if fromName == nil {
 			return "", cmderr.Usage("invalid %s %q", k.noun, ref)
 		}
 
-		return fromSlug(ref), nil
+		return fromName(ref), nil
 	}
 
 	items, err := list(ctx, filter.Eq("uid", ref))
@@ -226,8 +226,8 @@ func byRef[T any](
 	return nameOf(items[0]), nil
 }
 
-// Component reads a registry component by slug, uid or full name. Both a
-// slug and a uid address it directly, as components/{slug-or-uid}.
+// Component reads a registry component by name, uid or resource name. Both
+// a name and a uid address it directly, as components/{name-or-uid}.
 func Component(ctx context.Context, c registryv1.RegistryAPIClient, ref string) (*registryv1.Component, error) {
 	if ref == "" {
 		return nil, cmderr.Usage("no component specified")

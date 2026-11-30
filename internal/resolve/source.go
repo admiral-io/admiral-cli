@@ -15,7 +15,7 @@ import (
 	sourcev1 "go.admiral.io/sdk/proto/admiral/api/source/v1"
 )
 
-// Source reads a source by slug, src- uid or full name. A miss names the
+// Source reads a source by name, src- uid or resource name. A miss names the
 // ones that exist, so a mistyped name is corrected in one step.
 func Source(ctx context.Context, c sourcev1.SourceAPIClient, ref string) (*sourcev1.Source, error) {
 	list := func(ctx context.Context, f string) ([]*sourcev1.Source, error) {
@@ -52,15 +52,15 @@ func Source(ctx context.Context, c sourcev1.SourceAPIClient, ref string) (*sourc
 		return nil, err
 	}
 
-	slugs := make([]string, 0, len(all))
+	shortNames := make([]string, 0, len(all))
 	for _, s := range all {
-		slugs = append(slugs, names.Last(s.GetName()))
+		shortNames = append(shortNames, names.Last(s.GetName()))
 	}
 
-	return nil, cmderr.WithHint(err, fmt.Sprintf("Sources: %s", strings.Join(slugs, ", ")))
+	return nil, cmderr.WithHint(err, fmt.Sprintf("Sources: %s", strings.Join(shortNames, ", ")))
 }
 
-// ApiKey resolves an API key slug or key- uid under parent, users/{uid}, to
+// ApiKey resolves an API key name or key- uid under parent, users/{uid}, to
 // its name.
 func ApiKey(ctx context.Context, c apikeyv1.ApiKeyAPIClient, parent, ref string) (string, error) {
 	return byRef(ctx, kind{"API key", "key", parent + "/apiKeys/", "apikey list"}, ref, "",

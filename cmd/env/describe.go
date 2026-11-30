@@ -404,7 +404,7 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 	return d
 }
 
-// describeAgents is the Agents section, each agent by its slug where it
+// describeAgents is the Agents section, each agent by its name where it
 // could be read.
 func describeAgents(d *output.Describe, e *environmentv1.Environment, agentNames map[string]string) {
 	d.Section("Agents", func(b *output.Block) {
@@ -568,7 +568,7 @@ func optionalBool(b *bool) string {
 	return strconv.FormatBool(*b)
 }
 
-// agentNames reads the assigned agents for their slugs, keyed by uid, in
+// agentNames reads the assigned agents for their names, keyed by uid, in
 // one uid-filtered list. An agent the caller cannot read is shown by uid.
 func agentNames(ctx context.Context, c sdkclient.AdmiralClient, assigned []*environmentv1.AgentAssignment) map[string]string {
 	uids := make([]string, 0, len(assigned))

@@ -66,8 +66,8 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 		added []string
 	)
 
-	if project, slug, isPath := strings.Cut(ref, "/"); isPath && !strings.HasPrefix(ref, "projects/") {
-		name, err := resolve.Environment(ctx, c.Environment(), c.Project(), project, slug)
+	if project, envName, isPath := strings.Cut(ref, "/"); isPath && !strings.HasPrefix(ref, "projects/") {
+		name, err := resolve.Environment(ctx, c.Environment(), c.Project(), project, envName)
 		if err != nil {
 			return nil, err
 		}

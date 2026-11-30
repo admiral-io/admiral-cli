@@ -292,7 +292,7 @@ func resourceName(md protoreflect.MessageDescriptor) string {
 
 var patternVar = regexp.MustCompile(`\{[a-z_]+\}`)
 
-// typedSegment are the collections whose names are uids, not slugs.
+// typedSegment are the collections whose names are uids, not short names.
 var typedSegment = map[string]bool{"changeset": true, "run": true, "job": true, "user": true, "version": true, "invitation": true}
 
 // wellKnown fills the types whose meaning is in their value, so a

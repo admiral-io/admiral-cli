@@ -76,7 +76,7 @@ func workspace(ctx context.Context, c sdkclient.AdmiralClient, cmd *cobra.Comman
 	return names.Last(organization.GetOrganization().GetName()), workspaceName(env.GetEnvironment().GetName(), component), nil
 }
 
-// workspaceName is <project>_<environment>_<component>, from the slugs in
+// workspaceName is <project>_<environment>_<component>, from the short names in
 // the environment's name.
 func workspaceName(env, component string) string {
 	return names.Segment(env, "projects") + "_" + names.Segment(env, "environments") + "_" + component

@@ -143,11 +143,11 @@ func TestDescribeReadsByNameAndParent(t *testing.T) {
 
 	got := agentNames(ctx, c, []*environmentv1.AgentAssignment{{AgentId: "agt-aaaaaaaaaaaa"}, {AgentId: "agt-cccccccccccc"}})
 	require.Equal(t, `(uid = "agt-aaaaaaaaaaaa" OR uid = "agt-cccccccccccc")`, c.agents.filter)
-	require.Equal(t, map[string]string{"agt-aaaaaaaaaaaa": "prod-cluster"}, got, "an agent is shown by its slug")
+	require.Equal(t, map[string]string{"agt-aaaaaaaaaaaa": "prod-cluster"}, got, "an agent is shown by its name")
 
 	v := componentValues(ctx, c, []*environmentv1.EnvironmentComponent{{Name: prodName + "/components/api"}})
 	require.Equal(t, []string{prodName + "/components/api"}, c.envs.got)
-	require.Equal(t, []string{"a"}, v["api"].paths, "values are keyed by the component's slug")
+	require.Equal(t, []string{"a"}, v["api"].paths, "values are keyed by the component's name")
 
 	runOr(ctx, c, "run-111111111111", "cs-1111aaaa2222")
 	runOr(ctx, c, "", "cs-1111aaaa2222")
@@ -155,7 +155,7 @@ func TestDescribeReadsByNameAndParent(t *testing.T) {
 	require.Equal(t, []string{"projects/-/environments/-/changesets/cs-1111aaaa2222"}, c.changeSet.got)
 }
 
-// An assignment holds the agent's uid, so a slug is read for it and a uid
+// An assignment holds the agent's uid, so a name is read for it and a uid
 // passes through.
 func TestAgentUID(t *testing.T) {
 	c := newRecorder()

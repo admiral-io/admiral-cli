@@ -135,12 +135,12 @@ or every run you can see.`,
 			parent := names.AnyEnvironment
 
 			if env != "" {
-				project, slug, err := flags.EnvTarget(cmd, "", env)
+				project, envName, err := flags.EnvTarget(cmd, "", env)
 				if err != nil {
 					return err
 				}
 
-				if parent, err = resolve.Environment(cmd.Context(), c.Environment(), c.Project(), project, slug); err != nil {
+				if parent, err = resolve.Environment(cmd.Context(), c.Environment(), c.Project(), project, envName); err != nil {
 					return err
 				}
 			}

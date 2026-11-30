@@ -8,7 +8,7 @@ import (
 )
 
 // credentialUID is the uid a source's credential_id holds, for a credential
-// named by slug or uid.
+// named by name or uid.
 func credentialUID(ctx context.Context, c credentialv1.CredentialAPIClient, ref string) (string, error) {
 	if resolve.IsID("cred", ref) {
 		return ref, nil

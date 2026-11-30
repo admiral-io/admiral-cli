@@ -65,7 +65,7 @@ func (c *credClient) GetCredential(_ context.Context, req *credentialv1.GetCrede
 	return &credentialv1.GetCredentialResponse{Credential: &credentialv1.Credential{Uid: "cred-000000000001"}}, nil
 }
 
-// A source's credential_id holds a uid, so a credential typed by slug is
+// A source's credential_id holds a uid, so a credential typed by name is
 // read by its name for it, and a uid is taken as given.
 func TestCredentialUID(t *testing.T) {
 	c := &credClient{}

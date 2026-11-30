@@ -212,7 +212,7 @@ func settingChanges(before, after *environmentv1.Environment) []string {
 	return out
 }
 
-// renameRequest renames e to the slug newName, guarded by the etag it was
+// renameRequest renames e to the name newName, guarded by the etag it was
 // read with.
 func renameRequest(e *environmentv1.Environment, newName string) *environmentv1.RenameEnvironmentRequest {
 	return &environmentv1.RenameEnvironmentRequest{Name: e.GetName(), EnvironmentId: newName, Etag: e.GetEtag()}

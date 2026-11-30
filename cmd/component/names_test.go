@@ -16,8 +16,8 @@ import (
 )
 
 // The deploy script reads publish -o name as NAME@DIGEST and splits it on
-// @, so the name is the slug, never components/NAME.
-func TestPublishedRefIsSlugAtDigest(t *testing.T) {
+// @, so the name is the short name, never components/NAME.
+func TestPublishedRefIsNameAtDigest(t *testing.T) {
 	comp := &registryv1.Component{Name: "components/admiral-platform"}
 	ver := &registryv1.Version{Digest: "sha256:3f9a"}
 	assert.Equal(t, "admiral-platform@sha256:3f9a", publishedRef(comp, ver))
@@ -74,7 +74,7 @@ func (c *sourcesByUID) ListSources(_ context.Context, req *sourcev1.ListSourcesR
 	return &sourcev1.ListSourcesResponse{Sources: []*sourcev1.Source{{Uid: "src-1", Name: "sources/argo-helm"}}}, nil
 }
 
-// A table names an origin's source by its slug, read by uid in one call.
+// A table names an origin's source by its name, read by uid in one call.
 func TestSourceNamesReadsByUID(t *testing.T) {
 	c := &sourcesByUID{}
 	comps := []*registryv1.Component{

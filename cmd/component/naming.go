@@ -11,7 +11,7 @@ import (
 // components/cloud-sql is cloud-sql.
 func last(name string) string { return names.Last(name) }
 
-// componentName is the API name of a component typed as a slug or uid.
+// componentName is the API name of a component typed as a name or uid.
 func componentName(ref string) string {
 	if strings.HasPrefix(ref, "components/") {
 		return ref
