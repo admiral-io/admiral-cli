@@ -91,9 +91,9 @@ func render(t *testing.T, comp *registryv1.Component, sec componentSections) str
 }
 
 func TestDescribeComponent(t *testing.T) {
-	comp := &registryv1.Component{Uid: "cmp-1", Name: "components/argo-rollouts", Origin: sourceOrigin("src-1", "argo-rollouts")}
+	comp := &registryv1.Component{Uid: "cmp-1", ResourceName: "components/argo-rollouts", Name: "argo-rollouts", Origin: sourceOrigin("src-1", "argo-rollouts")}
 	sec := componentSections{
-		source:   &sourcev1.Source{Uid: "src-1", Name: "sources/argo-helm"},
+		source:   &sourcev1.Source{Uid: "src-1", ResourceName: "sources/argo-helm", Name: "argo-helm"},
 		versions: []*registryv1.Version{imported("ver-2", "2.39.4"), imported("ver-1", "2.39.2")},
 		runs:     map[string][]string{"ver-2": {"shop/prod", "shop/staging"}, "ver-1": {"shop/dev"}},
 		upstream: listed("2.40.1", "2.40.0", "2.39.4"),
@@ -120,7 +120,7 @@ func TestDescribeComponent(t *testing.T) {
 	})
 
 	t.Run("a component published by hand has no upstream section", func(t *testing.T) {
-		hand := &registryv1.Component{Uid: "cmp-2", Name: "components/cloud-sql", Origin: publishedOrigin}
+		hand := &registryv1.Component{Uid: "cmp-2", ResourceName: "components/cloud-sql", Name: "cloud-sql", Origin: publishedOrigin}
 		out := render(t, hand, componentSections{versions: []*registryv1.Version{{Uid: "ver-9", Tags: []string{"v1.2.0"}, Digest: "sha256:ab"}}})
 		assert.Contains(t, out, "published")
 		assert.NotContains(t, out, "Newer")

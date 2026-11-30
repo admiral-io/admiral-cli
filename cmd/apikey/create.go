@@ -68,5 +68,5 @@ stdout. The secret is shown this once.`,
 }
 
 func createRequest(parent, key string, scopes []string) *apikeyv1.CreateApiKeyRequest {
-	return &apikeyv1.CreateApiKeyRequest{Parent: parent, ApiKeyId: key, ApiKey: &apikeyv1.ApiKey{Scopes: scopes}}
+	return &apikeyv1.CreateApiKeyRequest{Parent: parent, ApiKey: &apikeyv1.ApiKey{Name: key, Scopes: scopes}}
 }

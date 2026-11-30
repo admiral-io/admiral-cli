@@ -3,7 +3,6 @@ package credential
 import (
 	"strings"
 
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
 )
@@ -11,7 +10,7 @@ import (
 // credentialTable is the row shared by list, get and the create/update
 // echo. The secret has no column: it is never returned.
 var credentialTable = output.Table[*credentialv1.Credential]{
-	{Header: "NAME", Cell: func(c *credentialv1.Credential) string { return names.Last(c.GetName()) }},
+	{Header: "NAME", Cell: func(c *credentialv1.Credential) string { return c.GetName() }},
 	{Header: "TYPE", Cell: func(c *credentialv1.Credential) string { return output.FormatEnumKebab(c.Type) }},
 	{Header: "HOSTS", Cell: func(c *credentialv1.Credential) string { return formatHosts(c.AllowedHosts) }},
 	{Header: "DESCRIPTION", Truncate: 40, Cell: func(c *credentialv1.Credential) string { return c.Description }},

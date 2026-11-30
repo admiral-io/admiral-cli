@@ -61,7 +61,7 @@ name to confirm, or pass --yes to skip the prompt.`,
 			}
 
 			if _, err := c.Project().DeleteProject(cmd.Context(), &projectv1.DeleteProjectRequest{
-				Name: full,
+				ResourceName: full,
 			}); err != nil {
 				return err
 			}

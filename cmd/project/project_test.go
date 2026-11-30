@@ -108,16 +108,16 @@ func TestListAllExcludesPageToken(t *testing.T) {
 func TestEnvironmentRowsSayWhatRunsWhere(t *testing.T) {
 	ago := timestamppb.New(time.Now().Add(-39 * time.Minute))
 	envs := []*environmentv1.Environment{
-		{Uid: "env-dev000000001", Name: "projects/shop/environments/dev", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-aaaaaaaaaaaa", AppliedAt: ago}},
-		{Uid: "env-prod00000001", Name: "projects/shop/environments/prod", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-bbbbbbbbbbbb", AppliedAt: ago},
+		{Uid: "env-dev000000001", ResourceName: "projects/shop/environments/dev", Name: "dev", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-aaaaaaaaaaaa", AppliedAt: ago}},
+		{Uid: "env-prod00000001", ResourceName: "projects/shop/environments/prod", Name: "prod", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-bbbbbbbbbbbb", AppliedAt: ago},
 			Hold: &environmentv1.Hold{ChangeSetId: "cs-cccccccccccc"}},
-		{Uid: "env-stage0000001", Name: "projects/shop/environments/staging"},
+		{Uid: "env-stage0000001", ResourceName: "projects/shop/environments/staging", Name: "staging"},
 	}
 	comps := []*environmentv1.EnvironmentComponent{
-		{Name: "projects/shop/environments/dev/components/podinfo", Version: &changesetv1.VersionRef{Reference: "6.8.0", Digest: "sha256:3902c9ddbe75aaaa"}},
-		{Name: "projects/shop/environments/prod/components/podinfo", Version: &changesetv1.VersionRef{VersionId: "ver-x", Digest: "sha256:d0659ccea357aaaa"}},
+		{ResourceName: "projects/shop/environments/dev/components/podinfo", Name: "podinfo", Version: &changesetv1.VersionRef{Reference: "6.8.0", Digest: "sha256:3902c9ddbe75aaaa"}},
+		{ResourceName: "projects/shop/environments/prod/components/podinfo", Name: "podinfo", Version: &changesetv1.VersionRef{VersionId: "ver-x", Digest: "sha256:d0659ccea357aaaa"}},
 	}
-	runs := []*runv1.Run{{Name: "projects/shop/environments/dev/runs/run-000000000001", Status: runv1.Run_APPLYING}}
+	runs := []*runv1.Run{{ResourceName: "projects/shop/environments/dev/runs/run-000000000001", Status: runv1.Run_APPLYING}}
 
 	rows := environmentRows(envs, comps, nil, map[string][]string{"ver-x": {"6.7.1"}}, runs)
 	require.Equal(t, [][]string{
@@ -133,8 +133,8 @@ func TestEnvironmentRowsSayWhatRunsWhere(t *testing.T) {
 // --name renames through RenameProject, from the name and etag the project
 // was read with, since a name is never updated in place.
 func TestRenameRequest(t *testing.T) {
-	req := renameRequest(&projectv1.Project{Name: "projects/billing-api", Etag: "W/1"}, "billing")
-	require.Equal(t, "projects/billing-api", req.GetName())
-	require.Equal(t, "billing", req.GetProjectId())
+	req := renameRequest(&projectv1.Project{ResourceName: "projects/billing-api", Name: "billing-api", Etag: "W/1"}, "billing")
+	require.Equal(t, "projects/billing-api", req.GetResourceName())
+	require.Equal(t, "billing", req.GetNewName())
 	require.Equal(t, "W/1", req.GetEtag())
 }

@@ -6,7 +6,6 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 )
@@ -35,7 +34,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(src, names.Last(src.GetName()), sourceTable.Render(p, src))
+			return p.PrintOne(src, src.GetName(), sourceTable.Render(p, src))
 		},
 	}
 

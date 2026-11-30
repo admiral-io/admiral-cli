@@ -55,8 +55,8 @@ component's values can be carried to another environment.`,
 			}
 
 			resp, err := c.Environment().GetEnvironmentComponentValues(cmd.Context(), &environmentv1.GetEnvironmentComponentValuesRequest{
-				Name:      componentName(envName, comp),
-				Effective: effective,
+				ResourceName: componentName(envName, comp),
+				Effective:    effective,
 			})
 			if err != nil {
 				return err

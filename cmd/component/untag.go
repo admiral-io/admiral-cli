@@ -58,14 +58,14 @@ what makes it a release.`,
 				return err
 			}
 
-			name = last(comp.GetName())
+			name = comp.GetName()
 
 			if err := input.Confirm(cmd, yes, fmt.Sprintf("Remove tag %s:%s", name, tag)); err != nil {
 				return err
 			}
 
 			if _, err := c.Registry().DeleteTag(cmd.Context(), &registryv1.DeleteTagRequest{
-				Name: comp.GetName() + "/tags/" + tag,
+				ResourceName: comp.GetResourceName() + "/tags/" + tag,
 			}); err != nil {
 				return err
 			}

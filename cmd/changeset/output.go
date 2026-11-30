@@ -17,7 +17,7 @@ var changeSetTable = output.Table[*changesetv1.ChangeSet]{
 	{Header: "STATUS", Cell: func(c *changesetv1.ChangeSet) string { return output.FormatEnumKebab(c.Status) }},
 	{Header: "REVISION", Cell: func(c *changesetv1.ChangeSet) string { return strconv.Itoa(int(c.HeadRevision)) }},
 	{Header: "AGE", Cell: func(c *changesetv1.ChangeSet) string { return output.FormatAge(c.CreatedAt) }},
-	{Header: "ENVIRONMENT", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(names.EnvPath(c.GetName())) }},
+	{Header: "ENVIRONMENT", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(names.EnvPath(c.GetResourceName())) }},
 	{Header: "CREATED-BY", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.FormatActor(c.CreatedBy) }},
 	{Header: "BEHIND", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return strconv.FormatBool(c.Behind) }},
 	{Header: "LATEST-RUN", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(c.LatestRunId) }},

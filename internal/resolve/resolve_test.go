@@ -24,13 +24,13 @@ type projectClient struct {
 }
 
 func (m *projectClient) GetProject(_ context.Context, req *projectv1.GetProjectRequest, _ ...grpc.CallOption) (*projectv1.GetProjectResponse, error) {
-	m.got = append(m.got, req.GetName())
+	m.got = append(m.got, req.GetResourceName())
 	if m.err != nil {
 		return nil, m.err
 	}
 
 	for _, p := range m.projects {
-		if p.GetName() == req.GetName() {
+		if p.GetResourceName() == req.GetResourceName() {
 			return &projectv1.GetProjectResponse{Project: p}, nil
 		}
 	}
@@ -52,9 +52,9 @@ type envClient struct {
 }
 
 func (m *envClient) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest, _ ...grpc.CallOption) (*environmentv1.GetEnvironmentResponse, error) {
-	m.got = append(m.got, req.GetName())
+	m.got = append(m.got, req.GetResourceName())
 	for _, e := range m.envs {
-		if e.GetName() == req.GetName() {
+		if e.GetResourceName() == req.GetResourceName() {
 			return &environmentv1.GetEnvironmentResponse{Environment: e}, nil
 		}
 	}
@@ -83,7 +83,7 @@ func TestIsID(t *testing.T) {
 }
 
 func TestProject_NameIsReadByName(t *testing.T) {
-	c := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, Name: "projects/shop"}}}
+	c := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
 	name, err := Project(context.Background(), c, "shop")
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop", name)
@@ -106,7 +106,7 @@ func TestProject_NameTypoNamesTheRemedy(t *testing.T) {
 }
 
 func TestProject_UIDIsLookedUp(t *testing.T) {
-	c := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, Name: "projects/shop"}}}
+	c := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
 	name, err := Project(context.Background(), c, projectUID)
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop", name)
@@ -131,7 +131,7 @@ func TestProject_UIDNotFound(t *testing.T) {
 }
 
 func TestEnvironment_UIDNeedsNoProject(t *testing.T) {
-	envs := &envClient{envs: []*environmentv1.Environment{{Uid: envUID, Name: "projects/shop/environments/prod"}}}
+	envs := &envClient{envs: []*environmentv1.Environment{{Uid: envUID, ResourceName: "projects/shop/environments/prod", Name: "prod"}}}
 	name, err := Environment(context.Background(), envs, noCalls, "", envUID)
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop/environments/prod", name)
@@ -147,13 +147,13 @@ func TestEnvironment_NameNeedsProject(t *testing.T) {
 }
 
 func TestEnvironment_NameIsReadByName(t *testing.T) {
-	envs := &envClient{envs: []*environmentv1.Environment{{Uid: envUID, Name: "projects/shop/environments/prod"}}}
+	envs := &envClient{envs: []*environmentv1.Environment{{Uid: envUID, ResourceName: "projects/shop/environments/prod", Name: "prod"}}}
 	name, err := Environment(context.Background(), envs, noCalls, "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop/environments/prod", name)
 	require.Equal(t, []string{"projects/shop/environments/prod"}, envs.got)
 
-	projects := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, Name: "projects/shop"}}}
+	projects := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
 	name, err = Environment(context.Background(), envs, projects, projectUID, "prod")
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop/environments/prod", name, "the project may be a uid")

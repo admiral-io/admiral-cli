@@ -42,7 +42,7 @@ describe is a human view. Use 'agent get -o json' for the raw record.`,
 				return err
 			}
 
-			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{Name: name})
+			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -51,7 +51,7 @@ describe is a human view. Use 'agent get -o json' for the raw record.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 			if !p.Format.IsTable() {
-				return p.PrintDescribe(nil, "admiral agent get "+names.Last(a.GetName()))
+				return p.PrintDescribe(nil, "admiral agent get "+a.GetName())
 			}
 
 			d, err := describeAgent(cmd.Context(), c, a)
@@ -59,14 +59,14 @@ describe is a human view. Use 'agent get -o json' for the raw record.`,
 				return err
 			}
 
-			return p.PrintDescribe(d, "admiral agent get "+names.Last(a.GetName()))
+			return p.PrintDescribe(d, "admiral agent get "+a.GetName())
 		},
 	}
 }
 
 func describeAgent(ctx context.Context, c sdkclient.AdmiralClient, a *agentv1.Agent) (*output.Describe, error) {
 	d := output.NewDescribe()
-	d.Field("Name", names.Last(a.GetName()))
+	d.Field("Name", a.GetName())
 	d.Field("ID", a.GetUid())
 	d.Field("Kind", output.FormatEnumKebab(a.GetKind()))
 	d.Field("Health", output.FormatEnum(a.GetHealth()))
@@ -102,7 +102,7 @@ func describeAgent(ctx context.Context, c sdkclient.AdmiralClient, a *agentv1.Ag
 // reports whether the read was denied.
 func addServiceAccount(ctx context.Context, d *output.Describe, c sdkclient.AdmiralClient, a *agentv1.Agent) (bool, error) {
 	resp, err := c.ServiceAccount().GetServiceAccount(ctx,
-		&serviceaccountv1.GetServiceAccountRequest{Name: "serviceAccounts/" + a.GetServiceAccountId()})
+		&serviceaccountv1.GetServiceAccountRequest{ResourceName: "serviceAccounts/" + a.GetServiceAccountId()})
 
 	denied := status.Code(err) == codes.PermissionDenied
 	if err != nil && !denied {
@@ -133,7 +133,7 @@ func addServiceAccount(ctx context.Context, d *output.Describe, c sdkclient.Admi
 // addGrants lists who may use the agent, projects and environments by
 // name. It reports whether the read was denied.
 func addGrants(ctx context.Context, d *output.Describe, c sdkclient.AdmiralClient, a *agentv1.Agent) (bool, error) {
-	resp, err := c.Agent().ListAgentGrants(ctx, &agentv1.ListAgentGrantsRequest{Name: a.GetName()})
+	resp, err := c.Agent().ListAgentGrants(ctx, &agentv1.ListAgentGrantsRequest{ResourceName: a.GetResourceName()})
 	switch {
 	case status.Code(err) == codes.PermissionDenied:
 		d.Unavailable("Granted To", cmderr.Format(err))

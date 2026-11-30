@@ -75,7 +75,7 @@ func newVersionListCmd(opts *client.Options) *cobra.Command {
 
 			vers, next, err := flags.Pages(paging, func(token string) ([]*registryv1.Version, string, error) {
 				resp, err := c.Registry().ListVersions(cmd.Context(), &registryv1.ListVersionsRequest{
-					Parent: comp.GetName(), Filter: f, PageSize: paging.PageSize, PageToken: token,
+					Parent: comp.GetResourceName(), Filter: f, PageSize: paging.PageSize, PageToken: token,
 				})
 				if err != nil {
 					return nil, "", err
@@ -138,7 +138,7 @@ func newVersionGetCmd(opts *client.Options) *cobra.Command {
 			}
 
 			resp, err := c.Registry().GetVersion(cmd.Context(), &registryv1.GetVersionRequest{
-				Name: comp.GetName() + "/versions/" + ref,
+				ResourceName: comp.GetResourceName() + "/versions/" + ref,
 			})
 			if err != nil {
 				return err

@@ -105,8 +105,8 @@ uploaded.`,
 			csID := names.Last(csName)
 
 			resp, err := c.ChangeSet().GetComponentValues(cmd.Context(), &changesetv1.GetComponentValuesRequest{
-				Name:      csName + "/components/" + comp,
-				Effective: effective,
+				ResourceName: csName + "/components/" + comp,
+				Effective:    effective,
 			})
 			if err != nil {
 				return err

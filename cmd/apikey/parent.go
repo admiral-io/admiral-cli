@@ -15,5 +15,5 @@ func ownKeys(ctx context.Context, c sdkclient.AdmiralClient) (string, error) {
 		return "", err
 	}
 
-	return resp.GetUser().GetName(), nil
+	return resp.GetUser().GetResourceName(), nil
 }

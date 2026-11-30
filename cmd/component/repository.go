@@ -98,7 +98,7 @@ func publishRepository(cmd *cobra.Command, opts *client.Options, o repositoryOpt
 
 		resp.Version.Tags = applyTags(ctx, p, cl, resp, packed, afterPublish{sha: sha})
 		versions = append(versions, resp.Version)
-		rows = append(rows, publishedRow{name: last(resp.GetComponent().GetName()), ver: resp.Version, unchanged: resp.Unchanged})
+		rows = append(rows, publishedRow{name: resp.GetComponent().GetName(), ver: resp.Version, unchanged: resp.Unchanged})
 		names = append(names, publishedRef(resp.GetComponent(), resp.GetVersion()))
 	}
 

@@ -222,11 +222,11 @@ func publishOne(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient
 	}
 
 	resp, err := c.Registry().PublishComponent(cmd.Context(), &registryv1.PublishComponentRequest{
-		Name:        componentName(req.name),
-		Kind:        req.kind,
-		Tags:        req.tags,
-		Description: req.description,
-		Labels:      req.labels,
+		ResourceName: componentName(req.name),
+		Kind:         req.kind,
+		Tags:         req.tags,
+		Description:  req.description,
+		Labels:       req.labels,
 		Provenance: &registryv1.Provenance{
 			Kind:         registryv1.Provenance_PUSH,
 			Uri:          prov.URI,
@@ -250,7 +250,7 @@ func publishOne(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient
 // only with --verbose.
 func reportPublished(cmd *cobra.Command, p *output.Printer, comp *registryv1.Component, ver *registryv1.Version, unchanged bool) {
 	if unchanged {
-		output.Writef(p.Err(), "%s already published as %s; nothing written\n", last(comp.GetName()), shortDigest(ver.Digest))
+		output.Writef(p.Err(), "%s already published as %s; nothing written\n", comp.GetName(), shortDigest(ver.Digest))
 	} else {
 		output.Writef(p.Err(), "Published %s\n", publishedRef(comp, ver))
 	}

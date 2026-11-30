@@ -123,7 +123,7 @@ func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout tim
 		case <-t.C:
 		}
 
-		resp, err := c.GetRun(ctx, &runv1.GetRunRequest{Name: runName(cur)})
+		resp, err := c.GetRun(ctx, &runv1.GetRunRequest{ResourceName: runName(cur)})
 		if err != nil {
 			if ctx.Err() != nil {
 				return cur, err
@@ -359,8 +359,8 @@ func Refusal(err error, verb, target string) error {
 // runName is r's name, or one built from its uid when the server left the
 // name out.
 func runName(r *runv1.Run) string {
-	if r.GetName() != "" {
-		return r.GetName()
+	if r.GetResourceName() != "" {
+		return r.GetResourceName()
 	}
 
 	return names.Run(r.GetUid())

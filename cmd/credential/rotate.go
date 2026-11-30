@@ -7,7 +7,6 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
@@ -49,7 +48,7 @@ old configuration is read back.`,
 				return err
 			}
 
-			current, err := c.Credential().GetCredential(cmd.Context(), &credentialv1.GetCredentialRequest{Name: name})
+			current, err := c.Credential().GetCredential(cmd.Context(), &credentialv1.GetCredentialRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -71,10 +70,10 @@ old configuration is read back.`,
 				return err
 			}
 
-			output.Confirmed(cmd.ErrOrStderr(), "credential", names.Last(cred.GetName()), "rotated")
+			output.Confirmed(cmd.ErrOrStderr(), "credential", cred.GetName(), "rotated")
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Credential, names.Last(resp.GetCredential().GetName()), credentialTable.Render(p, resp.Credential))
+			return p.PrintOne(resp.Credential, resp.GetCredential().GetName(), credentialTable.Render(p, resp.Credential))
 		},
 	}
 

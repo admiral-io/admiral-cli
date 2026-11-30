@@ -68,7 +68,7 @@ approve' and 'admiral changeset apply'.`,
 
 			csID := names.Last(csName)
 
-			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{Name: csName})
+			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}
@@ -141,7 +141,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 		return fmt.Errorf("the server returned no revision for %s", cs.GetUid())
 	}
 
-	env := names.EnvironmentOf(cs.GetName())
+	env := names.EnvironmentOf(cs.GetResourceName())
 	if env == "" {
 		return fmt.Errorf("the server returned no environment for %s", cs.GetUid())
 	}
@@ -182,7 +182,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 		return runcmd.Outcome(r)
 	}
 
-	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{Name: runName(r) + "/planDiff"})
+	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: runName(r) + "/planDiff"})
 	if err != nil {
 		return err
 	}

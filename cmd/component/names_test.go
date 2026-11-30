@@ -18,7 +18,7 @@ import (
 // The deploy script reads publish -o name as NAME@DIGEST and splits it on
 // @, so the name is the short name, never components/NAME.
 func TestPublishedRefIsNameAtDigest(t *testing.T) {
-	comp := &registryv1.Component{Name: "components/admiral-platform"}
+	comp := &registryv1.Component{ResourceName: "components/admiral-platform", Name: "admiral-platform"}
 	ver := &registryv1.Version{Digest: "sha256:3f9a"}
 	assert.Equal(t, "admiral-platform@sha256:3f9a", publishedRef(comp, ver))
 }
@@ -45,8 +45,8 @@ func (c *liveClient) ListEnvironmentComponents(_ context.Context, req *environme
 
 	return &environmentv1.ListEnvironmentComponentsResponse{
 		Components: []*environmentv1.EnvironmentComponent{
-			{Name: "projects/shop/environments/staging/components/api", Version: &changesetv1.VersionRef{VersionId: "ver-1"}},
-			{Name: "projects/shop/environments/prod/components/api", Version: &changesetv1.VersionRef{VersionId: "ver-1"}},
+			{ResourceName: "projects/shop/environments/staging/components/api", Name: "api", Version: &changesetv1.VersionRef{VersionId: "ver-1"}},
+			{ResourceName: "projects/shop/environments/prod/components/api", Name: "api", Version: &changesetv1.VersionRef{VersionId: "ver-1"}},
 		},
 		UnreadableEnvironments: 1,
 	}, nil
@@ -71,7 +71,7 @@ type sourcesByUID struct {
 
 func (c *sourcesByUID) ListSources(_ context.Context, req *sourcev1.ListSourcesRequest, _ ...grpc.CallOption) (*sourcev1.ListSourcesResponse, error) {
 	c.filter = req.GetFilter()
-	return &sourcev1.ListSourcesResponse{Sources: []*sourcev1.Source{{Uid: "src-1", Name: "sources/argo-helm"}}}, nil
+	return &sourcev1.ListSourcesResponse{Sources: []*sourcev1.Source{{Uid: "src-1", ResourceName: "sources/argo-helm", Name: "argo-helm"}}}, nil
 }
 
 // A table names an origin's source by its name, read by uid in one call.

@@ -347,12 +347,12 @@ func TestSetAndAddRefuseBeforeTheNetwork(t *testing.T) {
 func TestAddFromReference(t *testing.T) {
 	ref, err := registryRef("cloud-sql:v1.2.0")
 	require.NoError(t, err)
-	assert.Equal(t, "components/cloud-sql", ref.Name, "a RegistryRef names the component by its resource name")
+	assert.Equal(t, "components/cloud-sql", ref.GetResourceName(), "a RegistryRef names the component by its resource name")
 	assert.Equal(t, "v1.2.0", ref.Reference)
 
 	ref, err = registryRef("cloud-sql@sha256:3f9a")
 	require.NoError(t, err)
-	assert.Equal(t, "components/cloud-sql", ref.Name, "a RegistryRef names the component by its resource name")
+	assert.Equal(t, "components/cloud-sql", ref.GetResourceName(), "a RegistryRef names the component by its resource name")
 	assert.Equal(t, "sha256:3f9a", ref.Reference, "the digest keeps its prefix, which is how the API tells it from a tag")
 }
 

@@ -63,7 +63,7 @@ func workspace(ctx context.Context, c sdkclient.AdmiralClient, cmd *cobra.Comman
 		return "", "", err
 	}
 
-	env, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: envName})
+	env, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{ResourceName: envName})
 	if err != nil {
 		return "", "", err
 	}
@@ -73,7 +73,7 @@ func workspace(ctx context.Context, c sdkclient.AdmiralClient, cmd *cobra.Comman
 		return "", "", err
 	}
 
-	return names.Last(organization.GetOrganization().GetName()), workspaceName(env.GetEnvironment().GetName(), component), nil
+	return organization.GetOrganization().GetName(), workspaceName(env.GetEnvironment().GetResourceName(), component), nil
 }
 
 // workspaceName is <project>_<environment>_<component>, from the short names in

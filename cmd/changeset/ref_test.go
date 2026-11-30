@@ -40,7 +40,7 @@ type appClient struct {
 }
 
 func (appClient) ListProjects(context.Context, *projectv1.ListProjectsRequest, ...grpc.CallOption) (*projectv1.ListProjectsResponse, error) {
-	return &projectv1.ListProjectsResponse{Projects: []*projectv1.Project{{Uid: shopID, Name: "projects/shop"}}}, nil
+	return &projectv1.ListProjectsResponse{Projects: []*projectv1.Project{{Uid: shopID, ResourceName: "projects/shop", Name: "shop"}}}, nil
 }
 
 type envClient struct {
@@ -48,11 +48,11 @@ type envClient struct {
 }
 
 func (envClient) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest, _ ...grpc.CallOption) (*environmentv1.GetEnvironmentResponse, error) {
-	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{Uid: devID, Name: req.GetName()}}, nil
+	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{Uid: devID, ResourceName: req.GetResourceName()}}, nil
 }
 
 func (envClient) ListEnvironments(context.Context, *environmentv1.ListEnvironmentsRequest, ...grpc.CallOption) (*environmentv1.ListEnvironmentsResponse, error) {
-	return &environmentv1.ListEnvironmentsResponse{Environments: []*environmentv1.Environment{{Uid: devID, Name: "projects/shop/environments/dev"}}}, nil
+	return &environmentv1.ListEnvironmentsResponse{Environments: []*environmentv1.Environment{{Uid: devID, ResourceName: "projects/shop/environments/dev", Name: "dev"}}}, nil
 }
 
 type changeSetClient struct {
@@ -100,7 +100,7 @@ func TestResolveAnIDAsksNothing(t *testing.T) {
 // status so an applied or closed one never counts.
 func TestResolveTheOneOpenChangeSet(t *testing.T) {
 	name := "projects/shop/environments/dev/changesets/" + csID
-	got, cs, err := resolveWith(t, "shop/dev", &changesetv1.ChangeSet{Uid: csID, Name: name, Title: "First deploy"})
+	got, cs, err := resolveWith(t, "shop/dev", &changesetv1.ChangeSet{Uid: csID, ResourceName: name, Title: "First deploy"})
 	require.NoError(t, err)
 	require.Equal(t, name, got)
 	require.Equal(t, "projects/shop/environments/dev", cs.req.GetParent())

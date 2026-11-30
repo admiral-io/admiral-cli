@@ -7,7 +7,6 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -75,7 +74,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "environments",
 				Items:         output.Messages(envs),
-				Name:          func(i int) string { return names.Last(envs[i].GetName()) },
+				Name:          func(i int) string { return envs[i].GetName() },
 				NextPageToken: next,
 			}, envTable.Render(p, envs...))
 		},

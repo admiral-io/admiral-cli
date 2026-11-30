@@ -8,7 +8,6 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
@@ -69,7 +68,7 @@ pass are changed.`,
 			}
 
 			// Read-modify-write so untouched fields keep their values.
-			current, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{Name: name})
+			current, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -113,7 +112,7 @@ pass are changed.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(project, names.Last(project.GetName()), projectTable.Render(p, project))
+			return p.PrintOne(project, project.GetName(), projectTable.Render(p, project))
 		},
 	}
 
@@ -127,5 +126,5 @@ pass are changed.`,
 // renameRequest renames project to the name newName, guarded by the etag
 // it was read with.
 func renameRequest(project *projectv1.Project, newName string) *projectv1.RenameProjectRequest {
-	return &projectv1.RenameProjectRequest{Name: project.GetName(), ProjectId: newName, Etag: project.GetEtag()}
+	return &projectv1.RenameProjectRequest{ResourceName: project.GetResourceName(), NewName: newName, Etag: project.GetEtag()}
 }

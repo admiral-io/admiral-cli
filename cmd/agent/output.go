@@ -1,13 +1,12 @@
 package agent
 
 import (
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 )
 
 var agentTable = output.Table[*agentv1.Agent]{
-	{Header: "NAME", Cell: func(a *agentv1.Agent) string { return names.Last(a.GetName()) }},
+	{Header: "NAME", Cell: func(a *agentv1.Agent) string { return a.GetName() }},
 	{Header: "KIND", Cell: func(a *agentv1.Agent) string { return output.FormatEnumKebab(a.GetKind()) }},
 	{Header: "HEALTH", Cell: func(a *agentv1.Agent) string { return output.FormatEnum(a.GetHealth()) }},
 	{Header: "LAST SEEN", Cell: lastSeen},

@@ -6,7 +6,6 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
@@ -40,14 +39,14 @@ view and '-o json' for the raw record.`,
 				return err
 			}
 
-			resp, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{Name: name})
+			resp, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Project, names.Last(resp.GetProject().GetName()), projectTable.Render(p, resp.Project))
+			return p.PrintOne(resp.Project, resp.GetProject().GetName(), projectTable.Render(p, resp.Project))
 		},
 	}
 

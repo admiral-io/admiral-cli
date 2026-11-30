@@ -43,15 +43,15 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 				return err
 			}
 
-			resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
+			resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
 
 			a := resp.GetProject()
-			short := names.Last(a.GetName())
+			short := a.GetName()
 
-			envs, envErr := c.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{Parent: a.GetName(), PageSize: 100})
+			envs, envErr := c.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{Parent: a.GetResourceName(), PageSize: 100})
 
 			// The project's runs and components, across its environments.
 			runs, runErr := c.Run().ListRuns(ctx, &runv1.ListRunsRequest{Parent: names.Environment(short, names.Any), PageSize: 5})
@@ -92,7 +92,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 			} else {
 				runRows := make([][]string, 0, len(runs.GetRuns()))
 				for _, r := range runs.GetRuns() {
-					runRows = append(runRows, []string{r.GetUid(), names.Segment(r.GetName(), "environments"), output.FormatEnum(r.GetStatus()),
+					runRows = append(runRows, []string{r.GetUid(), names.Segment(r.GetResourceName(), "environments"), output.FormatEnum(r.GetStatus()),
 						output.OrEmpty(r.GetChangeSetId()), output.FormatAge(r.GetCreatedAt())})
 				}
 
@@ -121,21 +121,21 @@ func environmentRows(envs []*environmentv1.Environment, comps []*environmentv1.E
 	byEnv := map[string][]string{}
 
 	for _, c := range comps {
-		env := names.EnvironmentOf(c.GetName())
-		byEnv[env] = append(byEnv[env], names.Last(c.GetName())+" "+resolve.VersionLabel(c.GetVersion(), tags))
+		env := names.EnvironmentOf(c.GetResourceName())
+		byEnv[env] = append(byEnv[env], c.GetName()+" "+resolve.VersionLabel(c.GetVersion(), tags))
 	}
 
 	applying := map[string]bool{}
 
 	for _, r := range runs {
 		if r.GetStatus() == runv1.Run_APPLYING {
-			applying[names.EnvironmentOf(r.GetName())] = true
+			applying[names.EnvironmentOf(r.GetResourceName())] = true
 		}
 	}
 
 	rows := make([][]string, 0, len(envs))
 	for _, e := range envs {
-		components := strings.Join(byEnv[e.GetName()], ", ")
+		components := strings.Join(byEnv[e.GetResourceName()], ", ")
 		if compErr != nil {
 			components = "<unavailable>"
 		}
@@ -150,13 +150,13 @@ func environmentRows(envs []*environmentv1.Environment, comps []*environmentv1.E
 		switch {
 		case e.GetHold() != nil:
 			state = "held by " + e.GetHold().GetChangeSetId()
-		case applying[e.GetName()]:
+		case applying[e.GetResourceName()]:
 			state = "applying"
 		case e.GetLastApply() != nil:
 			state = "applied"
 		}
 
-		rows = append(rows, []string{names.Last(e.GetName()), components, last, state})
+		rows = append(rows, []string{e.GetName(), components, last, state})
 	}
 
 	return rows

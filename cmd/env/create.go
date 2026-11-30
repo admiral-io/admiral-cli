@@ -6,7 +6,6 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -93,7 +92,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Environment, names.Last(resp.Environment.GetName()), envTable.Render(p, resp.Environment))
+			return p.PrintOne(resp.Environment, resp.Environment.GetName(), envTable.Render(p, resp.Environment))
 		},
 	}
 
@@ -108,8 +107,9 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 	return cmd
 }
 
-// createRequest creates e as project/name: the name is the environment id,
-// and e carries no name of its own.
+// createRequest creates e under project with the short name name.
 func createRequest(project, name string, e *environmentv1.Environment) *environmentv1.CreateEnvironmentRequest {
-	return &environmentv1.CreateEnvironmentRequest{Parent: project, EnvironmentId: name, Environment: e}
+	e.Name = name
+
+	return &environmentv1.CreateEnvironmentRequest{Parent: project, Environment: e}
 }

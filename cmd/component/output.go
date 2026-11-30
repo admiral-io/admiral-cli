@@ -15,7 +15,7 @@ var componentTable = componentTableWith(nil)
 // componentTableWith shows each origin's source by the name names gives it.
 func componentTableWith(names map[string]string) output.Table[*registryv1.Component] {
 	return output.Table[*registryv1.Component]{
-		{Header: "NAME", Cell: func(c *registryv1.Component) string { return last(c.GetName()) }},
+		{Header: "NAME", Cell: func(c *registryv1.Component) string { return c.GetName() }},
 		{Header: "TAGS", Cell: func(c *registryv1.Component) string { return formatTags(c.Tags) }},
 		{Header: "ORIGIN", Cell: func(c *registryv1.Component) string { return originLabel(c.Origin, names) }},
 		{Header: "STATUS", Cell: func(c *registryv1.Component) string { return output.FormatEnumKebab(c.Status) }},
@@ -47,7 +47,7 @@ func formatTags(tags []*registryv1.Tag) string {
 
 	names := make([]string, 0, len(tags))
 	for _, t := range tags {
-		names = append(names, last(t.GetName()))
+		names = append(names, t.GetName())
 	}
 
 	return strings.Join(names, ",")

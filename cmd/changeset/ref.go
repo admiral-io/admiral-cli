@@ -86,7 +86,7 @@ func (r changeSetRef) resolve(ctx context.Context, c sdkclient.AdmiralClient) (s
 		return "", cmderr.WithHint(fmt.Errorf("%s has no open changeset", r),
 			"Start one: 'admiral changeset create "+r.String()+" --title \"…\"'.")
 	case 1:
-		return css[0].GetName(), nil
+		return css[0].GetResourceName(), nil
 	default:
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s has %d open changesets; name one:", r, len(css))

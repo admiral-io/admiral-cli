@@ -45,7 +45,7 @@ pulled with it stays published.`,
 				return err
 			}
 
-			if _, err := c.Credential().DeleteCredential(cmd.Context(), &credentialv1.DeleteCredentialRequest{Name: name}); err != nil {
+			if _, err := c.Credential().DeleteCredential(cmd.Context(), &credentialv1.DeleteCredentialRequest{ResourceName: name}); err != nil {
 				return err
 			}
 

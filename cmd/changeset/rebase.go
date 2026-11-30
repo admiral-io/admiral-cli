@@ -71,7 +71,7 @@ the changeset's approvals.`,
 
 			csID := names.Last(csName)
 
-			got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{Name: csName})
+			got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}
@@ -89,9 +89,9 @@ the changeset's approvals.`,
 			head := got.GetChangeSet().GetHeadRevision()
 
 			resp, err := c.ChangeSet().RebaseChangeSet(cmd.Context(), &changesetv1.RebaseChangeSetRequest{
-				Name:        csName,
-				IfRevision:  &head,
-				Resolutions: resolutions,
+				ResourceName: csName,
+				IfRevision:   &head,
+				Resolutions:  resolutions,
 			})
 			if err != nil {
 				return err

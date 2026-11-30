@@ -8,7 +8,6 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
@@ -72,7 +71,7 @@ rotate'; the type cannot change.`,
 			}
 
 			// Read-modify-write so untouched fields keep their values.
-			current, err := c.Credential().GetCredential(cmd.Context(), &credentialv1.GetCredentialRequest{Name: name})
+			current, err := c.Credential().GetCredential(cmd.Context(), &credentialv1.GetCredentialRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -110,7 +109,7 @@ rotate'; the type cannot change.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Credential, names.Last(resp.GetCredential().GetName()), credentialTable.Render(p, resp.Credential))
+			return p.PrintOne(resp.Credential, resp.GetCredential().GetName(), credentialTable.Render(p, resp.Credential))
 		},
 	}
 

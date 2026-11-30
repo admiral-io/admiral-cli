@@ -11,7 +11,6 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
@@ -50,7 +49,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 
 			return p.PrintList(output.List{
 				Kind: "agents", Items: output.Messages(agents), NextPageToken: next,
-				Name: func(i int) string { return names.Last(agents[i].GetName()) },
+				Name: func(i int) string { return agents[i].GetName() },
 			}, agentTable.Render(p, agents...))
 		},
 	}
@@ -76,7 +75,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 				return err
 			}
 
-			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{Name: name})
+			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -84,7 +83,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 			a := resp.GetAgent()
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(a, names.Last(a.GetName()), agentTable.Render(p, a))
+			return p.PrintOne(a, a.GetName(), agentTable.Render(p, a))
 		},
 	}
 }
@@ -113,7 +112,7 @@ signs in by its service account, not its name.`,
 			}
 
 			// A name is never updated in place; --name is a rename.
-			resp, err := c.Agent().RenameAgent(cmd.Context(), &agentv1.RenameAgentRequest{Name: current, AgentId: name})
+			resp, err := c.Agent().RenameAgent(cmd.Context(), &agentv1.RenameAgentRequest{ResourceName: current, NewName: name})
 			if err != nil {
 				return err
 			}
@@ -165,7 +164,7 @@ The organization's first agent is granted to the whole organization unless
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			req := &agentv1.CreateAgentRequest{AgentId: args[0], Agent: &agentv1.Agent{Kind: agentKinds[kind]}}
+			req := &agentv1.CreateAgentRequest{Agent: &agentv1.Agent{Name: args[0], Kind: agentKinds[kind]}}
 
 			for _, g := range grants {
 				grant, err := parseGrant(cmd, c, g)
@@ -231,7 +230,7 @@ func writeEnrollment(w io.Writer, a *agentv1.Agent, key *agentv1.EnrollmentKey) 
 	// The release name holds the chart's name, so the chart uses it as is
 	// rather than appending its own: the Kubernetes service account, and so
 	// the subject the agent enrolls with, is <chart>-<name>.
-	release := chart + "-" + names.Last(a.GetName())
+	release := chart + "-" + a.GetName()
 	secret := release + "-enrollment"
 	fmt.Fprintf(w, `
 Install it where it runs, before the key expires:
@@ -265,7 +264,7 @@ has it assigned: remove the assignment first.`,
 				return err
 			}
 
-			if _, err := c.Agent().DeleteAgent(cmd.Context(), &agentv1.DeleteAgentRequest{Name: agent}); err != nil {
+			if _, err := c.Agent().DeleteAgent(cmd.Context(), &agentv1.DeleteAgentRequest{ResourceName: agent}); err != nil {
 				return err
 			}
 
@@ -296,7 +295,7 @@ account, say). It replaces any key issued before.`,
 				return err
 			}
 
-			resp, err := c.Agent().CreateEnrollmentKey(cmd.Context(), &agentv1.CreateEnrollmentKeyRequest{Name: agent})
+			resp, err := c.Agent().CreateEnrollmentKey(cmd.Context(), &agentv1.CreateEnrollmentKeyRequest{ResourceName: agent})
 			if err != nil {
 				return err
 			}
@@ -342,7 +341,7 @@ it. The target is org, a project (project:NAME), one environment
 				return err
 			}
 
-			if _, err := c.Agent().GrantAgentUse(cmd.Context(), &agentv1.GrantAgentUseRequest{Name: agent, Grant: g}); err != nil {
+			if _, err := c.Agent().GrantAgentUse(cmd.Context(), &agentv1.GrantAgentUseRequest{ResourceName: agent, Grant: g}); err != nil {
 				return err
 			}
 
@@ -379,7 +378,7 @@ again or they change it.`,
 				return err
 			}
 
-			if _, err := c.Agent().RevokeAgentUse(cmd.Context(), &agentv1.RevokeAgentUseRequest{Name: agent, Grant: g}); err != nil {
+			if _, err := c.Agent().RevokeAgentUse(cmd.Context(), &agentv1.RevokeAgentUseRequest{ResourceName: agent, Grant: g}); err != nil {
 				return err
 			}
 
@@ -406,7 +405,7 @@ func parseGrant(cmd *cobra.Command, c sdkclient.AdmiralClient, target string) (*
 			return nil, err
 		}
 
-		resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
+		resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ResourceName: name})
 		if err != nil {
 			return nil, err
 		}
@@ -423,7 +422,7 @@ func parseGrant(cmd *cobra.Command, c sdkclient.AdmiralClient, target string) (*
 			return nil, err
 		}
 
-		resp, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: name})
+		resp, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{ResourceName: name})
 		if err != nil {
 			return nil, err
 		}

@@ -90,21 +90,21 @@ func first[T proto.Message](t *testing.T, s *deployServer, method string) T {
 
 func deployChangeSet() *changesetv1.ChangeSet {
 	return &changesetv1.ChangeSet{
-		Uid: deployCS, Name: deployCSName, Title: "admiral-platform 35bd16b",
+		Uid: deployCS, ResourceName: deployCSName, Title: "admiral-platform 35bd16b",
 		Status: changesetv1.ChangeSet_OPEN, HeadRevision: 2, LatestRunId: deployRun,
 	}
 }
 
 func plannedRun() *runv1.Run {
 	return &runv1.Run{
-		Uid: deployRun, Name: deployRunNm, ChangeSetId: deployCS, Status: runv1.Run_PLANNED,
+		Uid: deployRun, ResourceName: deployRunNm, ChangeSetId: deployCS, Status: runv1.Run_PLANNED,
 		Plan: &runv1.PlanPhase{PlanDigest: deployDigest},
 	}
 }
 
 func (s *deployServer) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest) (*environmentv1.GetEnvironmentResponse, error) {
 	s.record("GetEnvironment", req)
-	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{Name: req.GetName()}}, nil
+	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{ResourceName: req.GetResourceName()}}, nil
 }
 
 func (s *deployServer) ListChangeSets(_ context.Context, req *changesetv1.ListChangeSetsRequest) (*changesetv1.ListChangeSetsResponse, error) {
@@ -258,7 +258,7 @@ func TestDeployDiscardsByUIDOrName(t *testing.T) {
 			want = "projects/-/environments/-/changesets/" + deployCS
 		}
 
-		assert.Equal(t, want, as[*changesetv1.DiscardChangeSetRequest](t, reqs[0]).GetName(), ref)
+		assert.Equal(t, want, as[*changesetv1.DiscardChangeSetRequest](t, reqs[0]).GetResourceName(), ref)
 	}
 }
 
@@ -281,11 +281,11 @@ func TestDeployAddsThePublishedChart(t *testing.T) {
 		"--values", values, "--set-string", "image.tag=35bd16b", "--plan")
 
 	edit := first[*changesetv1.EditChangeSetRequest](t, srv, "EditChangeSet")
-	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, edit.GetName())
+	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, edit.GetResourceName())
 
 	add := edit.GetEdits()[0].GetAddComponent()
 	assert.Equal(t, "admiral-platform", add.GetName())
-	assert.Equal(t, "components/admiral-platform", add.GetVersion().GetName())
+	assert.Equal(t, "components/admiral-platform", add.GetVersion().GetResourceName())
 	assert.Equal(t, deployDigest, add.GetVersion().GetReference())
 
 	set := edit.GetEdits()[1].GetSetValue()
@@ -298,7 +298,7 @@ func TestDeployAddsThePublishedChart(t *testing.T) {
 	assert.Equal(t, "rev-d3pl0y000002", run.GetRun().GetRevisionId())
 
 	diff := first[*runv1.GetRunPlanDiffRequest](t, srv, "GetRunPlanDiff")
-	assert.Equal(t, deployRunNm+"/planDiff", diff.GetName())
+	assert.Equal(t, deployRunNm+"/planDiff", diff.GetResourceName())
 }
 
 func TestDeploySetsTheVersionAndTheImageTag(t *testing.T) {
@@ -311,7 +311,7 @@ func TestDeploySetsTheVersionAndTheImageTag(t *testing.T) {
 	require.Len(t, edits, 2)
 
 	to := as[*changesetv1.EditChangeSetRequest](t, edits[0])
-	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, to.GetName())
+	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, to.GetResourceName())
 	assert.Equal(t, "admiral-platform", to.GetEdits()[0].GetSetVersion().GetComponent())
 	assert.Equal(t, deployDigest, to.GetEdits()[0].GetSetVersion().GetReference())
 
@@ -326,7 +326,7 @@ func TestDeployDownloadsAndUploadsValues(t *testing.T) {
 	out := runDeploy(t, addr, output.FormatTable, "values", deployCS, "admiral-platform")
 
 	get := first[*changesetv1.GetComponentValuesRequest](t, srv, "GetComponentValues")
-	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS+"/components/admiral-platform", get.GetName())
+	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS+"/components/admiral-platform", get.GetResourceName())
 
 	// The script keeps the header lines and appends its own values file.
 	var header []string
@@ -345,7 +345,7 @@ func TestDeployDownloadsAndUploadsValues(t *testing.T) {
 	runDeploy(t, addr, output.FormatTable, "values", deployCS, "admiral-platform", "--values", upload)
 
 	edit := first[*changesetv1.EditChangeSetRequest](t, srv, "EditChangeSet")
-	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, edit.GetName())
+	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, edit.GetResourceName())
 	assert.Equal(t, int32(2), edit.GetIfRevision())
 	assert.Equal(t, "admiral-platform", edit.GetEdits()[0].GetReplaceValues().GetComponent())
 }
@@ -356,15 +356,15 @@ func TestDeployPlansAndApplies(t *testing.T) {
 	runDeploy(t, addr, output.FormatTable, "plan", deployCS)
 
 	get := first[*changesetv1.GetChangeSetRequest](t, srv, "GetChangeSet")
-	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, get.GetName())
+	assert.Equal(t, "projects/-/environments/-/changesets/"+deployCS, get.GetResourceName())
 	assert.Equal(t, "projects/admiral/environments/prod", first[*runv1.CreateRunRequest](t, srv, "CreateRun").GetParent())
 
 	runDeploy(t, addr, output.FormatTable, "apply", deployCS, "--yes", "--wait-timeout", "15m")
 
 	runReq := first[*runv1.GetRunRequest](t, srv, "GetRun")
-	assert.Equal(t, "projects/-/environments/-/runs/"+deployRun, runReq.GetName())
+	assert.Equal(t, "projects/-/environments/-/runs/"+deployRun, runReq.GetResourceName())
 
 	apply := first[*runv1.ApplyRunRequest](t, srv, "ApplyRun")
-	assert.Equal(t, deployRunNm, apply.GetName())
+	assert.Equal(t, deployRunNm, apply.GetResourceName())
 	assert.Equal(t, deployDigest, apply.GetPlanDigest())
 }

@@ -75,7 +75,7 @@ func (m *saClient) GetServiceAccount(_ context.Context, req *serviceaccountv1.Ge
 		return nil, m.err
 	}
 
-	if req.GetName() != "serviceAccounts/"+m.sa.GetUid() {
+	if req.GetResourceName() != "serviceAccounts/"+m.sa.GetUid() {
 		return nil, assert.AnError
 	}
 
@@ -112,7 +112,7 @@ func create(t *testing.T, kind agentv1.Agent_Kind, expires time.Time) (string, *
 	t.Helper()
 
 	agents := &agentClient{resp: &agentv1.CreateAgentResponse{
-		Agent:         &agentv1.Agent{Uid: agentID, Name: "agents/dev", Kind: kind, ServiceAccountId: saID, Health: agentv1.Agent_NEW},
+		Agent:         &agentv1.Agent{Uid: agentID, ResourceName: "agents/dev", Name: "dev", Kind: kind, ServiceAccountId: saID, Health: agentv1.Agent_NEW},
 		EnrollmentKey: &agentv1.EnrollmentKey{Secret: keyText, ExpiresAt: timestamppb.New(expires)},
 	}}
 	cmd := &cobra.Command{}
@@ -121,7 +121,7 @@ func create(t *testing.T, kind agentv1.Agent_Kind, expires time.Time) (string, *
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 
-	req := &agentv1.CreateAgentRequest{AgentId: "dev", Agent: &agentv1.Agent{Kind: kind}}
+	req := &agentv1.CreateAgentRequest{Agent: &agentv1.Agent{Name: "dev", Kind: kind}}
 	require.NoError(t, createAgent(cmd, &fakeClient{agents: agents}, output.FormatTable, req))
 
 	return out.String(), agents

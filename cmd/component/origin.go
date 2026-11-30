@@ -72,7 +72,7 @@ empty.`,
 				return err
 			}
 
-			name = last(comp.GetName())
+			name = comp.GetName()
 
 			origin, names, err := originTo(cmd, c.Source(), name, source, artifact)
 			if err != nil {
@@ -89,7 +89,7 @@ empty.`,
 			}
 
 			resp, err := c.Registry().SetComponentOrigin(cmd.Context(), &registryv1.SetComponentOriginRequest{
-				Name: comp.GetName(), Origin: origin,
+				ResourceName: comp.GetResourceName(), Origin: origin,
 			})
 			if err != nil {
 				return err
@@ -141,7 +141,7 @@ func originTo(cmd *cobra.Command, c sourcev1.SourceAPIClient, name, source, arti
 		return nil, nil, err
 	}
 
-	names[src.GetUid()] = last(src.GetName())
+	names[src.GetUid()] = src.GetName()
 
 	return &registryv1.ComponentOrigin{Kind: &registryv1.ComponentOrigin_Source{Source: &registryv1.SourceOrigin{
 		SourceId: src.GetUid(), Artifact: artifact,
@@ -205,7 +205,7 @@ func sourceNames(cmd *cobra.Command, c sourcev1.SourceAPIClient, comps ...*regis
 		}
 
 		for _, s := range resp.GetSources() {
-			names[s.GetUid()] = last(s.GetName())
+			names[s.GetUid()] = s.GetName()
 		}
 	}
 

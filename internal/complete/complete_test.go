@@ -46,9 +46,9 @@ func (m *registryClient) ListComponents(_ context.Context, _ *registryv1.ListCom
 }
 
 func (m *registryClient) GetComponent(_ context.Context, req *registryv1.GetComponentRequest, _ ...grpc.CallOption) (*registryv1.GetComponentResponse, error) {
-	m.got = req.GetName()
+	m.got = req.GetResourceName()
 	for _, c := range m.components {
-		if c.Name == req.GetName() {
+		if c.ResourceName == req.GetResourceName() {
 			return &registryv1.GetComponentResponse{Component: c}, nil
 		}
 	}
@@ -66,7 +66,7 @@ type envClient struct {
 
 func (m *envClient) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest, _ ...grpc.CallOption) (*environmentv1.GetEnvironmentResponse, error) {
 	for _, e := range m.envs {
-		if e.GetName() == req.GetName() {
+		if e.GetResourceName() == req.GetResourceName() {
 			return &environmentv1.GetEnvironmentResponse{Environment: e}, nil
 		}
 	}
@@ -80,7 +80,7 @@ func (m *envClient) ListEnvironments(_ context.Context, req *environmentv1.ListE
 	var out []*environmentv1.Environment
 
 	for _, e := range m.envs {
-		if strings.HasPrefix(e.GetName(), m.parent+"/") {
+		if strings.HasPrefix(e.GetResourceName(), m.parent+"/") {
 			out = append(out, e)
 		}
 	}
@@ -102,7 +102,7 @@ type appClient struct {
 func (m *appClient) GetProject(_ context.Context, req *projectv1.GetProjectRequest, _ ...grpc.CallOption) (*projectv1.GetProjectResponse, error) {
 	for _, page := range m.pages {
 		for _, p := range page {
-			if p.GetName() == req.GetName() {
+			if p.GetResourceName() == req.GetResourceName() {
 				return &projectv1.GetProjectResponse{Project: p}, nil
 			}
 		}
@@ -164,10 +164,10 @@ func useAll(t *testing.T, fake *fakeClient, err error) {
 // registryWithTwo is two components, one of them tagged.
 func registryWithTwo() *registryClient {
 	return &registryClient{components: []*registryv1.Component{
-		{Name: "components/cloud-sql", Description: "Managed Postgres", Tags: []*registryv1.Tag{
-			{Name: "components/cloud-sql/tags/v1.2.0"}, {Name: "components/cloud-sql/tags/latest"},
+		{ResourceName: "components/cloud-sql", Name: "cloud-sql", Description: "Managed Postgres", Tags: []*registryv1.Tag{
+			{ResourceName: "components/cloud-sql/tags/v1.2.0", Name: "v1.2.0"}, {ResourceName: "components/cloud-sql/tags/latest", Name: "latest"},
 		}},
-		{Name: "components/cloud-run"},
+		{ResourceName: "components/cloud-run", Name: "cloud-run"},
 	}}
 }
 
@@ -189,19 +189,19 @@ func scopedCmd(t *testing.T, app string) *cobra.Command {
 // shopWithEnvs is one project, shop (id app-1), with two environments.
 func shopWithEnvs() (*appClient, *envClient) {
 	apps := &appClient{pages: [][]*projectv1.Project{{
-		{Uid: "prj-000000000001", Name: "projects/shop", Description: "Storefront"},
-		{Uid: "prj-000000000002", Name: "projects/shipping"},
+		{Uid: "prj-000000000001", ResourceName: "projects/shop", Name: "shop", Description: "Storefront"},
+		{Uid: "prj-000000000002", ResourceName: "projects/shipping", Name: "shipping"},
 	}}}
 	envs := &envClient{envs: []*environmentv1.Environment{
-		{Name: "projects/shop/environments/prod", Description: "Production"},
-		{Name: "projects/shop/environments/staging"},
+		{ResourceName: "projects/shop/environments/prod", Name: "prod", Description: "Production"},
+		{ResourceName: "projects/shop/environments/staging", Name: "staging"},
 	}}
 
 	return apps, envs
 }
 
 func app(name, desc string) *projectv1.Project {
-	return &projectv1.Project{Name: "projects/" + name, Description: desc}
+	return &projectv1.Project{ResourceName: "projects/" + name, Name: name, Description: desc}
 }
 
 func TestFilter(t *testing.T) {

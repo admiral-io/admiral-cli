@@ -74,12 +74,12 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 
 		env = name
 	} else {
-		resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: names.ChangeSet(ref)})
+		resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(ref)})
 		if err != nil {
 			return nil, err
 		}
 
-		env = names.EnvironmentOf(resp.GetChangeSet().GetName())
+		env = names.EnvironmentOf(resp.GetChangeSet().GetResourceName())
 		for _, e := range resp.GetHead().GetEntries() {
 			added = append(added, e.GetComponent())
 		}
@@ -98,7 +98,7 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 	var out []Candidate
 
 	for _, comp := range resp.GetComponents() {
-		if name := names.Last(comp.GetName()); !seen[name] {
+		if name := comp.GetName(); !seen[name] {
 			seen[name] = true
 			out = append(out, Candidate{Name: name})
 		}

@@ -95,7 +95,7 @@ func printArtifacts(cmd *cobra.Command, c sourcev1.SourceAPIClient, p *output.Pr
 
 	artifacts, next, err := flags.Pages(paging, func(token string) ([]*sourcev1.SourceArtifact, string, error) {
 		resp, err := c.ListSourceArtifacts(cmd.Context(), &sourcev1.ListSourceArtifactsRequest{
-			Name: src.GetName(), PageSize: paging.PageSize, PageToken: token,
+			ResourceName: src.GetResourceName(), PageSize: paging.PageSize, PageToken: token,
 		})
 		if err != nil {
 			return nil, "", err
@@ -123,7 +123,7 @@ func printVersions(cmd *cobra.Command, c sourcev1.SourceAPIClient, p *output.Pri
 
 	versions, next, err := flags.Pages(paging, func(token string) ([]*sourcev1.SourceVersion, string, error) {
 		resp, err := c.ListSourceVersions(cmd.Context(), &sourcev1.ListSourceVersionsRequest{
-			Name: src.GetName(), Artifact: artifact, PageSize: paging.PageSize, PageToken: token,
+			ResourceName: src.GetResourceName(), Artifact: artifact, PageSize: paging.PageSize, PageToken: token,
 		})
 		if err != nil {
 			return nil, "", err

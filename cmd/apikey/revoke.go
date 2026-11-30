@@ -48,7 +48,7 @@ minutes, once its current access token expires.`,
 				return err
 			}
 
-			if _, err := c.ApiKey().RevokeApiKey(cmd.Context(), &apikeyv1.RevokeApiKeyRequest{Name: name}); err != nil {
+			if _, err := c.ApiKey().RevokeApiKey(cmd.Context(), &apikeyv1.RevokeApiKeyRequest{ResourceName: name}); err != nil {
 				return err
 			}
 

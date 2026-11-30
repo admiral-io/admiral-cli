@@ -239,7 +239,7 @@ func TestTargetFlagsApply(t *testing.T) {
 func TestDescribeEnv(t *testing.T) {
 	yes := true
 	e := &environmentv1.Environment{
-		Name: "projects/shop/environments/prod", Uid: envID, Generation: 7,
+		ResourceName: "projects/shop/environments/prod", Name: "prod", Uid: envID, Generation: 7,
 		Agents: []*environmentv1.AgentAssignment{{
 			AgentId: "agt-aaaaaaaaaaaa", Id: "asg-111111111111",
 			Settings: &environmentv1.AgentAssignment_Kubernetes{Kubernetes: &environmentv1.KubernetesSettings{DefaultNamespace: "shop-prod", Prune: &yes}},
@@ -252,11 +252,11 @@ func TestDescribeEnv(t *testing.T) {
 		agentNames: map[string]string{"agt-aaaaaaaaaaaa": "prod-cluster"},
 		comps: []*environmentv1.EnvironmentComponent{
 			{
-				Name: "projects/shop/environments/prod/components/api", Version: &changesetv1.VersionRef{Reference: "v1.2.0", Digest: "sha256:abcdef0123456789"},
+				ResourceName: "projects/shop/environments/prod/components/api", Name: "api", Version: &changesetv1.VersionRef{Reference: "v1.2.0", Digest: "sha256:abcdef0123456789"},
 				LastApply: &environmentv1.LastApply{AppliedAt: timestamppb.New(time.Now().Add(-2 * time.Hour))},
 			},
-			{Name: "projects/shop/environments/prod/components/web", Version: &changesetv1.VersionRef{VersionId: "ver-web", Digest: "sha256:3902c9ddbe75aaaa"}},
-			{Name: "projects/shop/environments/prod/components/db", Version: &changesetv1.VersionRef{VersionId: "ver-db", Digest: "sha256:ffffeeeeddddcccc"}},
+			{ResourceName: "projects/shop/environments/prod/components/web", Name: "web", Version: &changesetv1.VersionRef{VersionId: "ver-web", Digest: "sha256:3902c9ddbe75aaaa"}},
+			{ResourceName: "projects/shop/environments/prod/components/db", Name: "db", Version: &changesetv1.VersionRef{VersionId: "ver-db", Digest: "sha256:ffffeeeeddddcccc"}},
 		},
 		tags:         map[string][]string{"ver-web": {"6.8.0"}},
 		runs:         []*runv1.Run{{Uid: "run-applyingnow1", ChangeSetId: "cs-5555bbbb6666", Status: runv1.Run_APPLYING}},
@@ -401,7 +401,7 @@ func TestDescribeShowsTerraformSettings(t *testing.T) {
 func TestDescribeNamesTheValuesEachComponentSets(t *testing.T) {
 	const under = "projects/shop/environments/prod/components/"
 
-	comps := []*environmentv1.EnvironmentComponent{{Name: under + "api"}, {Name: under + "web"}, {Name: under + "db"}}
+	comps := []*environmentv1.EnvironmentComponent{{ResourceName: under + "api", Name: "api"}, {ResourceName: under + "web", Name: "web"}, {ResourceName: under + "db", Name: "db"}}
 	sec := envSections{comps: comps, values: map[string]setValues{
 		"api": {paths: []string{"image.tag", "ingress.host", "replicaCount", "resources.limits.memory"}},
 		"web": {},
@@ -409,7 +409,7 @@ func TestDescribeNamesTheValuesEachComponentSets(t *testing.T) {
 	}}
 
 	var b bytes.Buffer
-	require.NoError(t, describeEnv(&environmentv1.Environment{Name: "projects/shop/environments/prod"}, sec).Render(&b))
+	require.NoError(t, describeEnv(&environmentv1.Environment{ResourceName: "projects/shop/environments/prod", Name: "prod"}, sec).Render(&b))
 	out := b.String()
 	require.Regexp(t, `api:\n\s+Values:\s+4 set: image.tag, ingress.host, replicaCount, \+1`, out)
 	require.Regexp(t, `web:\n\s+Values:\s+none set`, out)

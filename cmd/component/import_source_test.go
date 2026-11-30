@@ -38,7 +38,7 @@ func (c *sourceClient) ListSources(_ context.Context, req *sourcev1.ListSourcesR
 }
 
 func (c *sourceClient) GetSource(_ context.Context, req *sourcev1.GetSourceRequest, _ ...grpc.CallOption) (*sourcev1.GetSourceResponse, error) {
-	if req.GetName() != c.source.GetName() && req.GetName() != "sources/"+c.source.GetUid() {
+	if req.GetResourceName() != c.source.GetResourceName() && req.GetResourceName() != "sources/"+c.source.GetUid() {
 		return nil, status.Error(codes.NotFound, "source not found")
 	}
 
@@ -51,13 +51,13 @@ func (c *sourceClient) ListSourceArtifacts(_ context.Context, _ *sourcev1.ListSo
 
 func (c *sourceClient) ListSourceVersions(_ context.Context, req *sourcev1.ListSourceVersionsRequest, _ ...grpc.CallOption) (*sourcev1.ListSourceVersionsResponse, error) {
 	c.asked = append(c.asked, req.Artifact)
-	c.listedOn = append(c.listedOn, req.GetName())
+	c.listedOn = append(c.listedOn, req.GetResourceName())
 
 	return &sourcev1.ListSourceVersionsResponse{Versions: c.versions}, nil
 }
 
 func sourceOf(kind sourcev1.Source_Kind, location string) *sourcev1.Source {
-	return &sourcev1.Source{Uid: "src-000000000001", Name: "sources/upstream", Kind: kind, Location: location, Status: sourcev1.Source_READY}
+	return &sourcev1.Source{Uid: "src-000000000001", ResourceName: "sources/upstream", Name: "upstream", Kind: kind, Location: location, Status: sourcev1.Source_READY}
 }
 
 // scripted is a command whose stdin is answered and whose session is

@@ -26,7 +26,7 @@ var runTable = output.Table[*runv1.Run]{
 
 // environment is the run's project/environment, as a user types it.
 func environment(r *runv1.Run) string {
-	if p := names.EnvPath(r.GetName()); p != "" {
+	if p := names.EnvPath(r.GetResourceName()); p != "" {
 		return p
 	}
 

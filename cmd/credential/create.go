@@ -5,7 +5,6 @@ import (
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
 )
@@ -81,7 +80,8 @@ func newCreateTypeCmd(opts *client.Options, typ string) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			resp, err := c.Credential().CreateCredential(cmd.Context(), &credentialv1.CreateCredentialRequest{CredentialId: args[0], Credential: &credentialv1.Credential{
+			resp, err := c.Credential().CreateCredential(cmd.Context(), &credentialv1.CreateCredentialRequest{Credential: &credentialv1.Credential{
+				Name:         args[0],
 				Description:  description,
 				Type:         typeEnum[typ],
 				AuthConfig:   auth,
@@ -94,7 +94,7 @@ func newCreateTypeCmd(opts *client.Options, typ string) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Credential, names.Last(resp.GetCredential().GetName()), credentialTable.Render(p, resp.Credential))
+			return p.PrintOne(resp.Credential, resp.GetCredential().GetName(), credentialTable.Render(p, resp.Credential))
 		},
 	}
 

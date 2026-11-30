@@ -43,15 +43,15 @@ func applyTags(ctx context.Context, p *output.Printer, c sdkclient.AdmiralClient
 	comp, ver := resp.Component, resp.Version
 
 	if after.sha != "" && !resp.Unchanged && !slices.Contains(tags, after.sha) {
-		if _, err := c.Registry().SetTag(ctx, &registryv1.SetTagRequest{Name: comp.GetName() + "/tags/" + after.sha, Digest: ver.Digest}); err != nil {
-			output.Writef(p.Err(), "%s: could not tag %s: %v\n", last(comp.GetName()), after.sha, err)
+		if _, err := c.Registry().SetTag(ctx, &registryv1.SetTagRequest{ResourceName: comp.GetResourceName() + "/tags/" + after.sha, Digest: ver.Digest}); err != nil {
+			output.Writef(p.Err(), "%s: could not tag %s: %v\n", comp.GetName(), after.sha, err)
 		} else {
 			tags = append(tags, after.sha)
 		}
 	}
 
 	if v := packed.Version; v != "" && semverPattern.MatchString(v) && !slices.Contains(tags, v) {
-		_, err := c.Registry().SetTag(ctx, &registryv1.SetTagRequest{Name: comp.GetName() + "/tags/" + v, Digest: ver.Digest})
+		_, err := c.Registry().SetTag(ctx, &registryv1.SetTagRequest{ResourceName: comp.GetResourceName() + "/tags/" + v, Digest: ver.Digest})
 		switch {
 		case err == nil:
 			tags = append(tags, v)
@@ -61,7 +61,7 @@ func applyTags(ctx context.Context, p *output.Printer, c sdkclient.AdmiralClient
 			// publish keeps its floating tags.
 			output.Writef(p.Err(), "  warn chart version %s already names a different version; bump version in Chart.yaml to tag this one\n", v)
 		default:
-			output.Writef(p.Err(), "%s: could not tag %s: %v\n", last(comp.GetName()), v, err)
+			output.Writef(p.Err(), "%s: could not tag %s: %v\n", comp.GetName(), v, err)
 		}
 	}
 

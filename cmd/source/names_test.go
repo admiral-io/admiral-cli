@@ -25,12 +25,12 @@ type searchClient struct {
 }
 
 func (c *searchClient) ListSourceArtifacts(_ context.Context, req *sourcev1.ListSourceArtifactsRequest, _ ...grpc.CallOption) (*sourcev1.ListSourceArtifactsResponse, error) {
-	c.asked = append(c.asked, req.GetName())
+	c.asked = append(c.asked, req.GetResourceName())
 	return &sourcev1.ListSourceArtifactsResponse{Artifacts: []*sourcev1.SourceArtifact{{Name: "argo-rollouts"}}}, nil
 }
 
 func (c *searchClient) ListSourceVersions(_ context.Context, req *sourcev1.ListSourceVersionsRequest, _ ...grpc.CallOption) (*sourcev1.ListSourceVersionsResponse, error) {
-	c.asked = append(c.asked, req.GetName()+" "+req.GetArtifact())
+	c.asked = append(c.asked, req.GetResourceName()+" "+req.GetArtifact())
 	return &sourcev1.ListSourceVersionsResponse{}, nil
 }
 
@@ -43,7 +43,7 @@ func TestSearchAddressesTheSourceByName(t *testing.T) {
 	cmd.SetContext(context.Background())
 
 	c := &searchClient{}
-	src := &sourcev1.Source{Name: "sources/argo-helm", Uid: "src-000000000001"}
+	src := &sourcev1.Source{ResourceName: "sources/argo-helm", Name: "argo-helm", Uid: "src-000000000001"}
 
 	require.NoError(t, printArtifacts(cmd, c, p, src, flags.PagingOptions{}))
 	require.NoError(t, printVersions(cmd, c, p, src, "argo-rollouts", flags.PagingOptions{}))
@@ -57,7 +57,7 @@ type credClient struct {
 }
 
 func (c *credClient) GetCredential(_ context.Context, req *credentialv1.GetCredentialRequest, _ ...grpc.CallOption) (*credentialv1.GetCredentialResponse, error) {
-	c.got = req.GetName()
+	c.got = req.GetResourceName()
 	if c.got != "credentials/infra-deploy" {
 		return nil, errors.New("not found")
 	}

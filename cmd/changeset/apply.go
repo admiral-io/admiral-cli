@@ -73,7 +73,7 @@ approved by it. The changeset's author cannot approve it.`,
 			}
 
 			if _, err := c.Run().ApproveRun(cmd.Context(), &runv1.ApproveRunRequest{
-				Name: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
+				ResourceName: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
 			}); err != nil {
 				return runcmd.Refusal(err, "admiral changeset", csID)
 			}
@@ -151,7 +151,7 @@ it failed or applied partway.`,
 			}
 
 			resp, err := c.Run().ApplyRun(cmd.Context(), &runv1.ApplyRunRequest{
-				Name: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(),
+				ResourceName: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(),
 			})
 			if err != nil {
 				return runcmd.Refusal(err, "admiral changeset", csID)
@@ -190,7 +190,7 @@ it failed or applied partway.`,
 func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (*changesetv1.ChangeSet, *runv1.Run, error) {
 	csID := names.Last(csName)
 
-	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: csName})
+	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: csName})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -206,7 +206,7 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 			"To plan it, run: admiral changeset plan "+csID)
 	}
 
-	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{Name: names.Run(cs.GetLatestRunId())})
+	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(cs.GetLatestRunId())})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -233,7 +233,7 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 // changeset, whose, and its diff, shortened unless full. It goes to stderr
 // with the question; stdout stays the answer.
 func showPlan(ctx context.Context, w io.Writer, c sdkclient.AdmiralClient, cs *changesetv1.ChangeSet, r *runv1.Run, full bool) error {
-	diff, err := c.Run().GetRunPlanDiff(ctx, &runv1.GetRunPlanDiffRequest{Name: runName(r) + "/planDiff"})
+	diff, err := c.Run().GetRunPlanDiff(ctx, &runv1.GetRunPlanDiffRequest{ResourceName: runName(r) + "/planDiff"})
 	if err != nil {
 		return err
 	}

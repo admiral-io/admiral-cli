@@ -50,7 +50,7 @@ changeset cannot be edited again.`,
 			}
 
 			if _, err := c.ChangeSet().DiscardChangeSet(cmd.Context(), &changesetv1.DiscardChangeSetRequest{
-				Name: csName,
+				ResourceName: csName,
 			}); err != nil {
 				return err
 			}

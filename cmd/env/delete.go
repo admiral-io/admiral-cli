@@ -65,7 +65,7 @@ func newDeleteCmd(opts *client.Options) *cobra.Command {
 			}
 
 			if _, err := c.Environment().DeleteEnvironment(cmd.Context(), &environmentv1.DeleteEnvironmentRequest{
-				Name: envName,
+				ResourceName: envName,
 			}); err != nil {
 				return err
 			}

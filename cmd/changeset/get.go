@@ -78,7 +78,7 @@ names another; get never prepares one, 'admiral changeset plan' does.
 				return getRendered(cmd, c, csName, ro)
 			}
 
-			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{Name: csName})
+			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}
@@ -149,7 +149,7 @@ func getRendered(cmd *cobra.Command, c sdkclient.AdmiralClient, csName string, r
 		}
 	}
 
-	resp, err := c.ChangeSet().GetArtifact(ctx, &changesetv1.GetArtifactRequest{Name: csName + "/revisions/" + rev + "/artifact"})
+	resp, err := c.ChangeSet().GetArtifact(ctx, &changesetv1.GetArtifactRequest{ResourceName: csName + "/revisions/" + rev + "/artifact"})
 	if err != nil {
 		if status.Code(err) == codes.FailedPrecondition {
 			return cmderr.WithHint(err, "To prepare the head, run: admiral changeset plan "+csID)
@@ -197,7 +197,7 @@ func lastPlanned(cmd *cobra.Command, c sdkclient.AdmiralClient, csName string) (
 	ctx := cmd.Context()
 	csID := names.Last(csName)
 
-	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: csName})
+	resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: csName})
 	if err != nil {
 		return "", err
 	}
@@ -208,7 +208,7 @@ func lastPlanned(cmd *cobra.Command, c sdkclient.AdmiralClient, csName string) (
 			"To prepare the head, run: admiral changeset plan "+csID)
 	}
 
-	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{Name: names.Run(runID)})
+	run, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(runID)})
 	if err != nil {
 		return "", err
 	}

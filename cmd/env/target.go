@@ -135,7 +135,7 @@ func agentUID(ctx context.Context, agents agentv1.AgentAPIClient, ref string) (s
 		return "", err
 	}
 
-	resp, err := agents.GetAgent(ctx, &agentv1.GetAgentRequest{Name: name})
+	resp, err := agents.GetAgent(ctx, &agentv1.GetAgentRequest{ResourceName: name})
 	if err != nil {
 		return "", err
 	}

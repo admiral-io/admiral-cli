@@ -3,14 +3,13 @@ package source
 import (
 	"strings"
 
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	sourcev1 "go.admiral.io/sdk/proto/admiral/api/source/v1"
 )
 
 // sourceTable is the row shared by list, get and the create/update echo.
 var sourceTable = output.Table[*sourcev1.Source]{
-	{Header: "NAME", Cell: func(s *sourcev1.Source) string { return names.Last(s.GetName()) }},
+	{Header: "NAME", Cell: func(s *sourcev1.Source) string { return s.GetName() }},
 	{Header: "KIND", Cell: func(s *sourcev1.Source) string { return kindName(s.Kind) }},
 	{Header: "LOCATION", Cell: func(s *sourcev1.Source) string { return s.Location }},
 	{Header: "ALLOWS", Cell: func(s *sourcev1.Source) string { return formatAllows(s.Allows) }},

@@ -43,7 +43,7 @@ component's contract violations.`,
 
 			csID := names.Last(csName)
 
-			resp, err := c.ChangeSet().DiffChangeSet(cmd.Context(), &changesetv1.DiffChangeSetRequest{Name: csName})
+			resp, err := c.ChangeSet().DiffChangeSet(cmd.Context(), &changesetv1.DiffChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}

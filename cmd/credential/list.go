@@ -6,7 +6,6 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
 )
@@ -62,7 +61,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "credentials",
 				Items:         output.Messages(creds),
-				Name:          func(i int) string { return names.Last(creds[i].GetName()) },
+				Name:          func(i int) string { return creds[i].GetName() },
 				NextPageToken: next,
 			}, credentialTable.Render(p, creds...))
 		},

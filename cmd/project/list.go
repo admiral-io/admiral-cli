@@ -5,7 +5,6 @@ import (
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 )
@@ -65,7 +64,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "projects",
 				Items:         output.Messages(apps),
-				Name:          func(i int) string { return names.Last(apps[i].GetName()) },
+				Name:          func(i int) string { return apps[i].GetName() },
 				NextPageToken: next,
 			}, projectTable.Render(p, apps...))
 		},

@@ -11,7 +11,7 @@ import (
 func TestCreateRequest(t *testing.T) {
 	req := createRequest("users/usr-s0jg9fam3x0x", "ci-state", []string{"state:read"})
 	require.Equal(t, "users/usr-s0jg9fam3x0x", req.GetParent())
-	require.Equal(t, "ci-state", req.GetApiKeyId())
-	require.Empty(t, req.GetApiKey().GetName())
+	require.Equal(t, "ci-state", req.GetApiKey().GetName(), "the short name rides in the body")
+	require.Empty(t, req.GetApiKey().GetResourceName())
 	require.Equal(t, []string{"state:read"}, req.GetApiKey().GetScopes())
 }

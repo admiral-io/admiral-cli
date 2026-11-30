@@ -40,8 +40,8 @@ func throughSource(cmd *cobra.Command, c sourcev1.SourceAPIClient, nameOrID, nam
 
 	if src.Status != sourcev1.Source_READY {
 		return through{}, cmderr.WithHint(
-			fmt.Errorf("source %s needs attention: %s", last(src.GetName()), src.StatusReason),
-			"Run 'admiral source get "+last(src.GetName())+"' to see why, then import again.")
+			fmt.Errorf("source %s needs attention: %s", src.GetName(), src.StatusReason),
+			"Run 'admiral source get "+src.GetName()+"' to see why, then import again.")
 	}
 
 	artifact, err = artifactIn(src, name, artifact)
@@ -77,7 +77,7 @@ func throughSource(cmd *cobra.Command, c sourcev1.SourceAPIClient, nameOrID, nam
 
 	return through{
 		sourceID: src.GetUid(), artifact: artifact, version: version,
-		label: fmt.Sprintf("%s %s from %s", what, version, last(src.GetName())),
+		label: fmt.Sprintf("%s %s from %s", what, version, src.GetName()),
 	}, nil
 }
 
@@ -97,7 +97,7 @@ func artifactIn(src *sourcev1.Source, name, artifact string) (string, error) {
 
 		return artifact, nil
 	default:
-		return "", fmt.Errorf("source %s is of a kind this command cannot import from", last(src.GetName()))
+		return "", fmt.Errorf("source %s is of a kind this command cannot import from", src.GetName())
 	}
 }
 
@@ -105,7 +105,7 @@ func artifactIn(src *sourcev1.Source, name, artifact string) (string, error) {
 // component's origin names. A name that is not a component yet needs
 // --source, and a component published by hand is bumped by publishing.
 func originOf(ctx context.Context, c registryv1.RegistryAPIClient, name string) (sourceID, artifact string, err error) {
-	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{Name: componentName(name)})
+	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{ResourceName: componentName(name)})
 	if status.Code(err) == codes.NotFound {
 		return "", "", cmderr.Usage("%s is not a component yet; name the source to import it from with --source", name)
 	}
@@ -137,7 +137,7 @@ func versionsOf(ctx context.Context, c sourcev1.SourceAPIClient, src *sourcev1.S
 	token := ""
 	for {
 		resp, err := c.ListSourceVersions(ctx, &sourcev1.ListSourceVersionsRequest{
-			Name: src.GetName(), Artifact: artifact, PageSize: 200, PageToken: token,
+			ResourceName: src.GetResourceName(), Artifact: artifact, PageSize: 200, PageToken: token,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("listing versions of %s: %w", artifact, err)

@@ -85,7 +85,7 @@ func Project(ctx context.Context, c projectv1.ProjectAPIClient, ref string) (str
 		return name, err
 	}
 
-	_, err = c.GetProject(ctx, &projectv1.GetProjectRequest{Name: name})
+	_, err = c.GetProject(ctx, &projectv1.GetProjectRequest{ResourceName: name})
 
 	return name, found(err, &NotFoundError{Kind: "project", Name: ref, ListCommand: "project list"})
 }
@@ -101,7 +101,7 @@ func projectName(ctx context.Context, c projectv1.ProjectAPIClient, ref string) 
 			resp, err := c.ListProjects(ctx, &projectv1.ListProjectsRequest{Filter: f})
 			return resp.GetProjects(), err
 		},
-		func(p *projectv1.Project) string { return p.GetName() },
+		func(p *projectv1.Project) string { return p.GetResourceName() },
 		names.Project,
 	)
 }
@@ -130,7 +130,7 @@ func Environment(ctx context.Context, envs environmentv1.EnvironmentAPIClient, p
 		resp, err := envs.ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{Parent: names.Project(names.Any), Filter: f})
 		return resp.GetEnvironments(), err
 	}
-	nameOf := func(e *environmentv1.Environment) string { return e.GetName() }
+	nameOf := func(e *environmentv1.Environment) string { return e.GetResourceName() }
 	k := kind{"environment", "env", "projects/", "env list --project " + project}
 
 	if IsID("env", ref) {
@@ -151,7 +151,7 @@ func Environment(ctx context.Context, envs environmentv1.EnvironmentAPIClient, p
 		name, scope = p+"/environments/"+ref, fmt.Sprintf("in project %q", project)
 	}
 
-	_, err := envs.GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{Name: name})
+	_, err := envs.GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{ResourceName: name})
 
 	return name, found(err, &NotFoundError{Kind: "environment", Name: ref, Scope: scope, ListCommand: k.listCommand})
 }
@@ -163,7 +163,7 @@ func Credential(ctx context.Context, c credentialv1.CredentialAPIClient, ref str
 			resp, err := c.ListCredentials(ctx, &credentialv1.ListCredentialsRequest{Filter: f})
 			return resp.GetCredentials(), err
 		},
-		func(c *credentialv1.Credential) string { return c.GetName() },
+		func(c *credentialv1.Credential) string { return c.GetResourceName() },
 		func(s string) string { return "credentials/" + s },
 	)
 }
@@ -175,7 +175,7 @@ func Agent(ctx context.Context, c agentv1.AgentAPIClient, ref string) (string, e
 			resp, err := c.ListAgents(ctx, &agentv1.ListAgentsRequest{Filter: f})
 			return resp.GetAgents(), err
 		},
-		func(a *agentv1.Agent) string { return a.GetName() },
+		func(a *agentv1.Agent) string { return a.GetResourceName() },
 		func(s string) string { return "agents/" + s },
 	)
 }
@@ -238,7 +238,7 @@ func Component(ctx context.Context, c registryv1.RegistryAPIClient, ref string) 
 		name = "components/" + ref
 	}
 
-	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{Name: name})
+	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{ResourceName: name})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			return nil, &NotFoundError{Kind: "component", Name: ref, ListCommand: "component list"}

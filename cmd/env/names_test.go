@@ -42,12 +42,12 @@ func TestValuesNamesTheComponentAndPrintsYAML(t *testing.T) {
 func TestCreateAndRenameRequests(t *testing.T) {
 	req := createRequest("projects/shop", "prod", &environmentv1.Environment{Description: "Production"})
 	require.Equal(t, "projects/shop", req.GetParent())
-	require.Equal(t, "prod", req.GetEnvironmentId())
-	require.Empty(t, req.GetEnvironment().GetName(), "the server names a new environment")
+	require.Equal(t, "prod", req.GetEnvironment().GetName(), "the short name rides in the body")
+	require.Empty(t, req.GetEnvironment().GetResourceName(), "the server names a new environment")
 
-	ren := renameRequest(&environmentv1.Environment{Name: prodName, Etag: "W/1"}, "production")
-	require.Equal(t, prodName, ren.GetName())
-	require.Equal(t, "production", ren.GetEnvironmentId())
+	ren := renameRequest(&environmentv1.Environment{ResourceName: prodName, Etag: "W/1"}, "production")
+	require.Equal(t, prodName, ren.GetResourceName())
+	require.Equal(t, "production", ren.GetNewName())
 	require.Equal(t, "W/1", ren.GetEtag())
 }
 
@@ -77,7 +77,7 @@ func (s *runRecorder) ListRuns(_ context.Context, req *runv1.ListRunsRequest, _ 
 }
 
 func (s *runRecorder) GetRun(_ context.Context, req *runv1.GetRunRequest, _ ...grpc.CallOption) (*runv1.GetRunResponse, error) {
-	s.got = append(s.got, req.GetName())
+	s.got = append(s.got, req.GetResourceName())
 	return &runv1.GetRunResponse{Run: &runv1.Run{}}, nil
 }
 
@@ -93,7 +93,7 @@ func (s *changeSetRecorder) ListChangeSets(_ context.Context, req *changesetv1.L
 }
 
 func (s *changeSetRecorder) GetChangeSet(_ context.Context, req *changesetv1.GetChangeSetRequest, _ ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
-	s.got = append(s.got, req.GetName())
+	s.got = append(s.got, req.GetResourceName())
 	return &changesetv1.GetChangeSetResponse{ChangeSet: &changesetv1.ChangeSet{LatestRunId: "run-222222222222"}}, nil
 }
 
@@ -105,12 +105,12 @@ type agentRecorder struct {
 
 func (s *agentRecorder) ListAgents(_ context.Context, req *agentv1.ListAgentsRequest, _ ...grpc.CallOption) (*agentv1.ListAgentsResponse, error) {
 	s.filter = req.GetFilter()
-	return &agentv1.ListAgentsResponse{Agents: []*agentv1.Agent{{Uid: "agt-aaaaaaaaaaaa", Name: "agents/prod-cluster"}}}, nil
+	return &agentv1.ListAgentsResponse{Agents: []*agentv1.Agent{{Uid: "agt-aaaaaaaaaaaa", ResourceName: "agents/prod-cluster", Name: "prod-cluster"}}}, nil
 }
 
 func (s *agentRecorder) GetAgent(_ context.Context, req *agentv1.GetAgentRequest, _ ...grpc.CallOption) (*agentv1.GetAgentResponse, error) {
-	s.got = append(s.got, req.GetName())
-	return &agentv1.GetAgentResponse{Agent: &agentv1.Agent{Uid: "agt-bbbbbbbbbbbb", Name: req.GetName()}}, nil
+	s.got = append(s.got, req.GetResourceName())
+	return &agentv1.GetAgentResponse{Agent: &agentv1.Agent{Uid: "agt-bbbbbbbbbbbb", ResourceName: req.GetResourceName()}}, nil
 }
 
 type envRecorder struct {
@@ -119,7 +119,7 @@ type envRecorder struct {
 }
 
 func (s *envRecorder) GetEnvironmentComponentValues(_ context.Context, req *environmentv1.GetEnvironmentComponentValuesRequest, _ ...grpc.CallOption) (*environmentv1.GetEnvironmentComponentValuesResponse, error) {
-	s.got = append(s.got, req.GetName())
+	s.got = append(s.got, req.GetResourceName())
 	return &environmentv1.GetEnvironmentComponentValuesResponse{TreeJson: `{"a":1}`}, nil
 }
 
@@ -145,7 +145,7 @@ func TestDescribeReadsByNameAndParent(t *testing.T) {
 	require.Equal(t, `(uid = "agt-aaaaaaaaaaaa" OR uid = "agt-cccccccccccc")`, c.agents.filter)
 	require.Equal(t, map[string]string{"agt-aaaaaaaaaaaa": "prod-cluster"}, got, "an agent is shown by its name")
 
-	v := componentValues(ctx, c, []*environmentv1.EnvironmentComponent{{Name: prodName + "/components/api"}})
+	v := componentValues(ctx, c, []*environmentv1.EnvironmentComponent{{ResourceName: prodName + "/components/api", Name: "api"}})
 	require.Equal(t, []string{prodName + "/components/api"}, c.envs.got)
 	require.Equal(t, []string{"a"}, v["api"].paths, "values are keyed by the component's name")
 

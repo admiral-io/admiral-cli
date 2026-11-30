@@ -22,7 +22,7 @@ func TestQuote(t *testing.T) {
 }
 
 func TestEq(t *testing.T) {
-	require.Equal(t, `name = "projects/web"`, Eq("name", "projects/web"))
+	require.Equal(t, `resource_name = "projects/web"`, Eq("resource_name", "projects/web"))
 	require.Equal(t, `change_set_id = "cs-1\"x"`, Eq("change_set_id", `cs-1"x`))
 }
 

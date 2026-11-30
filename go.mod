@@ -3,14 +3,14 @@ module go.admiral.io/cli
 go 1.26.11
 
 require (
-	buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261128171743-c8d25fe08a78.2
+	buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261130013651-f68752a8b02b.2
 	buf.build/go/protovalidate v1.4.0
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-jose/go-jose/v4 v4.1.6
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.admiral.io/bundle v1.7.0
-	go.admiral.io/sdk v1.67.0
+	go.admiral.io/sdk v1.68.0
 	golang.org/x/mod v0.42.0
 	golang.org/x/oauth2 v0.37.0
 	golang.org/x/sync v0.25.0

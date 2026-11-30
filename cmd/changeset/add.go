@@ -73,7 +73,7 @@ component and its values are one revision.`,
 			}
 
 			if name == "" {
-				name = names.Last(src.GetName())
+				name = names.Last(src.GetResourceName())
 			}
 
 			if err := componentName(name); err != nil {
@@ -166,7 +166,7 @@ func registryRef(s string) (*changesetv1.RegistryRef, error) {
 		return nil, cmderr.Usage("invalid registry component name %q: lowercase letters, digits and hyphens, starting with a letter", name)
 	}
 
-	return &changesetv1.RegistryRef{Name: "components/" + name, Reference: ref}, nil
+	return &changesetv1.RegistryRef{ResourceName: "components/" + name, Reference: ref}, nil
 }
 
 // readValues reads and parses a values file. The warnings name each map

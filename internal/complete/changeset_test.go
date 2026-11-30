@@ -23,12 +23,12 @@ type changeSetClient struct {
 }
 
 func (m *changeSetClient) GetChangeSet(_ context.Context, req *changesetv1.GetChangeSetRequest, _ ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
-	if req.GetName() != "projects/-/environments/-/changesets/cs-000000000001" {
+	if req.GetResourceName() != "projects/-/environments/-/changesets/cs-000000000001" {
 		return nil, errors.New("not found")
 	}
 
 	return &changesetv1.GetChangeSetResponse{
-		ChangeSet: &changesetv1.ChangeSet{Name: "projects/shop/environments/prod/changesets/cs-000000000001", Uid: "cs-000000000001"},
+		ChangeSet: &changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/cs-000000000001", Uid: "cs-000000000001"},
 		Head:      &changesetv1.Revision{Entries: []*changesetv1.Entry{{Component: "worker"}, {Component: "api"}}},
 	}, nil
 }
@@ -40,8 +40,8 @@ func (m *envClient) ListEnvironmentComponents(_ context.Context, req *environmen
 	}
 
 	return &environmentv1.ListEnvironmentComponentsResponse{Components: []*environmentv1.EnvironmentComponent{
-		{Name: "projects/shop/environments/prod/components/api"},
-		{Name: "projects/shop/environments/prod/components/web"},
+		{ResourceName: "projects/shop/environments/prod/components/api", Name: "api"},
+		{ResourceName: "projects/shop/environments/prod/components/web", Name: "web"},
 	}}, nil
 }
 

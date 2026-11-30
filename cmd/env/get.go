@@ -6,7 +6,6 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -48,7 +47,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 			}
 
 			resp, err := c.Environment().GetEnvironment(cmd.Context(), &environmentv1.GetEnvironmentRequest{
-				Name: envName,
+				ResourceName: envName,
 			})
 			if err != nil {
 				return err
@@ -56,7 +55,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Environment, names.Last(resp.Environment.GetName()), envTable.Render(p, resp.Environment))
+			return p.PrintOne(resp.Environment, resp.Environment.GetName(), envTable.Render(p, resp.Environment))
 		},
 	}
 

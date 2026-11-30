@@ -119,9 +119,9 @@ func edits(cmd *cobra.Command, opts *client.Options, ref changeSetRef, ifRev *in
 // send is edits once the changeset is known.
 func send(cmd *cobra.Command, opts *client.Options, c sdkclient.AdmiralClient, csName string, ifRev *int32, po planOptions, es ...*changesetv1.Edit) error {
 	resp, err := c.ChangeSet().EditChangeSet(cmd.Context(), &changesetv1.EditChangeSetRequest{
-		Name:       csName,
-		IfRevision: ifRev,
-		Edits:      es,
+		ResourceName: csName,
+		IfRevision:   ifRev,
+		Edits:        es,
 	})
 	if err != nil {
 		return err

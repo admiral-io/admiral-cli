@@ -244,28 +244,32 @@ func fill(m protoreflect.Message, s Shape, depth int) {
 	}
 }
 
-// rename gives a list's second element its own name, so a command that
-// looks a name up finds exactly one match, as it would on a real server.
+// rename gives a list's second element its own name and resource name, so
+// a command that looks one up finds exactly one match, as it would on a
+// real server.
 func rename(m protoreflect.Message) {
-	f := m.Descriptor().Fields().ByName("name")
-	if f == nil || f.Kind() != protoreflect.StringKind || f.IsList() {
-		return
-	}
+	for _, field := range []protoreflect.Name{"resource_name", "name"} {
+		f := m.Descriptor().Fields().ByName(field)
+		if f == nil || f.Kind() != protoreflect.StringKind || f.IsList() {
+			continue
+		}
 
-	name := m.Get(f).String()
-	switch {
-	case strings.HasSuffix(name, "000000000001"):
-		name = strings.TrimSuffix(name, "1") + "2"
-	case name == "x" || strings.HasSuffix(name, "/x"):
-		name = strings.TrimSuffix(name, "x") + "y"
-	default:
-		name = "y"
-	}
+		name := m.Get(f).String()
 
-	m.Set(f, protoreflect.ValueOfString(name))
+		switch {
+		case strings.HasSuffix(name, "000000000001"):
+			name = strings.TrimSuffix(name, "1") + "2"
+		case name == "x" || strings.HasSuffix(name, "/x"):
+			name = strings.TrimSuffix(name, "x") + "y"
+		default:
+			name = "y"
+		}
+
+		m.Set(f, protoreflect.ValueOfString(name))
+	}
 }
 
-// resourceName fills a resource's name from its first pattern, each
+// resourceName fills a resource name from its first pattern, each
 // segment a value its proto pattern accepts: projects/x/environments/x,
 // .../changesets/cs-000000000001. A message that is no resource gets "x".
 func resourceName(md protoreflect.MessageDescriptor) string {
@@ -375,8 +379,11 @@ func stringFor(f protoreflect.FieldDescriptor) string {
 		return ""
 	case name == "id" || name == "uid":
 		return typedID(snake(string(f.ContainingMessage().Name())))
-	case name == "name":
+	case name == "resource_name":
 		return resourceName(f.ContainingMessage())
+	case name == "name" && f.ContainingMessage().Fields().ByName("resource_name") != nil:
+		rn := resourceName(f.ContainingMessage())
+		return rn[strings.LastIndexByte(rn, '/')+1:]
 	case strings.HasSuffix(name, "_id"):
 		return typedID(strings.TrimSuffix(name, "_id"))
 	case strings.HasSuffix(name, "_json"):

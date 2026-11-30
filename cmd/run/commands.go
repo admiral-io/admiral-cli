@@ -89,7 +89,7 @@ func ChangeSetTitles(ctx context.Context, c changesetv1.ChangeSetAPIClient, ids 
 			continue
 		}
 
-		resp, err := c.GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: names.ChangeSet(id)})
+		resp, err := c.GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(id)})
 		if err != nil {
 			continue
 		}
@@ -101,7 +101,7 @@ func ChangeSetTitles(ctx context.Context, c changesetv1.ChangeSetAPIClient, ids 
 }
 
 func getRun(ctx context.Context, c runv1.RunAPIClient, id string) (*runv1.Run, error) {
-	resp, err := c.GetRun(ctx, &runv1.GetRunRequest{Name: names.Run(id)})
+	resp, err := c.GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(id)})
 	return resp.GetRun(), err
 }
 
@@ -283,7 +283,7 @@ so a newer plan of the same run is not approved by it.`,
 			}
 
 			if _, err := c.Run().ApproveRun(cmd.Context(), &runv1.ApproveRunRequest{
-				Name: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
+				ResourceName: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
 			}); err != nil {
 				return Refusal(err, "admiral run", id)
 			}
@@ -325,7 +325,7 @@ failed or applied partway.`,
 				return err
 			}
 
-			resp, err := c.Run().ApplyRun(cmd.Context(), &runv1.ApplyRunRequest{Name: runName(r), PlanDigest: r.GetPlan().GetPlanDigest()})
+			resp, err := c.Run().ApplyRun(cmd.Context(), &runv1.ApplyRunRequest{ResourceName: runName(r), PlanDigest: r.GetPlan().GetPlanDigest()})
 			if err != nil {
 				return Refusal(err, "admiral run", id)
 			}
@@ -378,7 +378,7 @@ The command asks first; --yes skips the question.`,
 				return err
 			}
 
-			resp, err := c.Run().AcceptRun(cmd.Context(), &runv1.AcceptRunRequest{Name: names.Run(id), Reason: reason})
+			resp, err := c.Run().AcceptRun(cmd.Context(), &runv1.AcceptRunRequest{ResourceName: names.Run(id), Reason: reason})
 			if err != nil {
 				return err
 			}
@@ -410,7 +410,7 @@ func newCancelCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			if _, err := c.Run().CancelRun(cmd.Context(), &runv1.CancelRunRequest{Name: names.Run(id)}); err != nil {
+			if _, err := c.Run().CancelRun(cmd.Context(), &runv1.CancelRunRequest{ResourceName: names.Run(id)}); err != nil {
 				return err
 			}
 
@@ -451,7 +451,7 @@ the plan leaves alone are not in it.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			resp, err := c.Run().GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{Name: names.Run(id) + "/planDiff"})
+			resp, err := c.Run().GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: names.Run(id) + "/planDiff"})
 			if err != nil {
 				return err
 			}
@@ -527,7 +527,7 @@ With --follow, keep printing until every job has ended.`,
 func streamLog(ctx context.Context, c agentv1.JobAPIClient, job string, follow bool, w io.Writer) error {
 	var offset int64
 	for {
-		resp, err := c.GetJobLog(ctx, &agentv1.GetJobLogRequest{Name: job, Offset: offset})
+		resp, err := c.GetJobLog(ctx, &agentv1.GetJobLogRequest{ResourceName: job, Offset: offset})
 		if err != nil {
 			return err
 		}

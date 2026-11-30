@@ -89,10 +89,10 @@ func TestDescribeWithoutItsRunsStillShowsTheChange(t *testing.T) {
 // Describe lists a changeset's runs under its environment's name, filtered
 // by its uid in AIP-160.
 func TestDescribeListsRunsWithinTheChangesetsEnvironment(t *testing.T) {
-	req := changeSetRunsRequest(&changesetv1.ChangeSet{Uid: csID, Name: "projects/shop/environments/prod/changesets/" + csID})
+	req := changeSetRunsRequest(&changesetv1.ChangeSet{Uid: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID})
 	assert.Equal(t, "projects/shop/environments/prod", req.GetParent())
 	assert.Equal(t, `change_set_id = "`+csID+`"`, req.GetFilter())
-	assert.Equal(t, "shop/prod", environmentPath(&changesetv1.ChangeSet{Name: "projects/shop/environments/prod/changesets/" + csID}))
+	assert.Equal(t, "shop/prod", environmentPath(&changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/" + csID}))
 
 	hints := nextSteps(&changesetv1.ChangeSet{Uid: csID}, nil, csSections{where: "shop/prod", moreRuns: true})
 	assert.Contains(t, hints, "Showing the 5 most recent runs. To list them all, run: admiral run list shop/prod --changeset "+csID)

@@ -19,7 +19,7 @@ func credentialUID(ctx context.Context, c credentialv1.CredentialAPIClient, ref 
 		return "", err
 	}
 
-	resp, err := c.GetCredential(ctx, &credentialv1.GetCredentialRequest{Name: name})
+	resp, err := c.GetCredential(ctx, &credentialv1.GetCredentialRequest{ResourceName: name})
 	if err != nil {
 		return "", err
 	}

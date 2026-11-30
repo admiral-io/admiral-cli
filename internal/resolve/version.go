@@ -23,7 +23,7 @@ func VersionTags(ctx context.Context, c registryv1.RegistryAPIClient, refs []*ch
 			continue
 		}
 
-		resp, err := c.GetVersion(ctx, &registryv1.GetVersionRequest{Name: "components/-/versions/" + v.VersionId})
+		resp, err := c.GetVersion(ctx, &registryv1.GetVersionRequest{ResourceName: "components/-/versions/" + v.VersionId})
 		if err != nil {
 			continue
 		}

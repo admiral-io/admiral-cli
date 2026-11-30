@@ -5,7 +5,6 @@ import (
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 )
@@ -33,7 +32,8 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 				return err
 			}
 
-			req := &projectv1.CreateProjectRequest{ProjectId: args[0], Project: &projectv1.Project{
+			req := &projectv1.CreateProjectRequest{Project: &projectv1.Project{
+				Name:        args[0],
 				Description: description,
 				Labels:      labels,
 			}}
@@ -51,7 +51,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Project, names.Last(resp.GetProject().GetName()), projectTable.Render(p, resp.Project))
+			return p.PrintOne(resp.Project, resp.GetProject().GetName(), projectTable.Render(p, resp.Project))
 		},
 	}
 

@@ -10,7 +10,6 @@ import (
 	"google.golang.org/grpc/status"
 
 	"go.admiral.io/cli/internal/cmderr"
-	"go.admiral.io/cli/internal/names"
 	apikeyv1 "go.admiral.io/sdk/proto/admiral/api/apikey/v1"
 	sourcev1 "go.admiral.io/sdk/proto/admiral/api/source/v1"
 )
@@ -24,13 +23,13 @@ func Source(ctx context.Context, c sourcev1.SourceAPIClient, ref string) (*sourc
 	}
 
 	name, err := byRef(ctx, kind{"source", "src", "sources/", ""}, ref, "", list,
-		func(s *sourcev1.Source) string { return s.GetName() },
+		func(s *sourcev1.Source) string { return s.GetResourceName() },
 		func(s string) string { return "sources/" + s },
 	)
 	if err == nil {
 		var resp *sourcev1.GetSourceResponse
 
-		resp, err = c.GetSource(ctx, &sourcev1.GetSourceRequest{Name: name})
+		resp, err = c.GetSource(ctx, &sourcev1.GetSourceRequest{ResourceName: name})
 		if err == nil {
 			return resp.GetSource(), nil
 		}
@@ -54,7 +53,7 @@ func Source(ctx context.Context, c sourcev1.SourceAPIClient, ref string) (*sourc
 
 	shortNames := make([]string, 0, len(all))
 	for _, s := range all {
-		shortNames = append(shortNames, names.Last(s.GetName()))
+		shortNames = append(shortNames, s.GetName())
 	}
 
 	return nil, cmderr.WithHint(err, fmt.Sprintf("Sources: %s", strings.Join(shortNames, ", ")))
@@ -68,7 +67,7 @@ func ApiKey(ctx context.Context, c apikeyv1.ApiKeyAPIClient, parent, ref string)
 			resp, err := c.ListApiKeys(ctx, &apikeyv1.ListApiKeysRequest{Parent: parent, Filter: f})
 			return resp.GetApiKeys(), err
 		},
-		func(k *apikeyv1.ApiKey) string { return k.GetName() },
+		func(k *apikeyv1.ApiKey) string { return k.GetResourceName() },
 		func(s string) string { return parent + "/apiKeys/" + s },
 	)
 }

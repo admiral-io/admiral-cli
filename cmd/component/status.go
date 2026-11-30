@@ -130,14 +130,14 @@ func newStatusCmd(opts *client.Options, v statusVerb) *cobra.Command {
 				return err
 			}
 
-			name = last(comp.GetName())
+			name = comp.GetName()
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
 			if ref == "" {
-				return setComponentStatus(cmd, p, c, v, comp.GetName(), name, reason, successor, yes)
+				return setComponentStatus(cmd, p, c, v, comp.GetResourceName(), name, reason, successor, yes)
 			}
 
-			digest, err := digestOf(cmd.Context(), c, comp.GetName(), ref)
+			digest, err := digestOf(cmd.Context(), c, comp.GetResourceName(), ref)
 			if err != nil {
 				return err
 			}
@@ -148,7 +148,7 @@ func newStatusCmd(opts *client.Options, v statusVerb) *cobra.Command {
 			}
 
 			resp, err := c.Registry().SetVersionStatus(cmd.Context(), &registryv1.SetVersionStatusRequest{
-				Name: comp.GetName() + "/versions/" + digest, Status: v.version, Reason: reason,
+				ResourceName: comp.GetResourceName() + "/versions/" + digest, Status: v.version, Reason: reason,
 			})
 			if err != nil {
 				return err
@@ -189,15 +189,15 @@ func setComponentStatus(cmd *cobra.Command, p *output.Printer, c sdkclient.Admir
 	}
 
 	resp, err := c.Registry().SetComponentStatus(cmd.Context(), &registryv1.SetComponentStatusRequest{
-		Name: component, Status: v.component, Reason: reason, SuccessorComponentId: successorID,
+		ResourceName: component, Status: v.component, Reason: reason, SuccessorComponentId: successorID,
 	})
 	if err != nil {
 		return err
 	}
 
-	output.Confirmed(p.Err(), "component", last(resp.GetComponent().GetName()), v.done)
+	output.Confirmed(p.Err(), "component", resp.GetComponent().GetName(), v.done)
 
-	return p.PrintOne(resp.Component, last(resp.GetComponent().GetName()), componentTable.Render(p, resp.Component))
+	return p.PrintOne(resp.Component, resp.GetComponent().GetName(), componentTable.Render(p, resp.Component))
 }
 
 // digestOf is the digest a reference names. A digest is its own answer; a
@@ -207,7 +207,7 @@ func digestOf(ctx context.Context, c sdkclient.AdmiralClient, component, ref str
 		return ref, nil
 	}
 
-	resp, err := c.Registry().GetVersion(ctx, &registryv1.GetVersionRequest{Name: component + "/versions/" + ref})
+	resp, err := c.Registry().GetVersion(ctx, &registryv1.GetVersionRequest{ResourceName: component + "/versions/" + ref})
 	if err != nil {
 		return "", err
 	}

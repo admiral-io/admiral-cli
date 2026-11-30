@@ -1,5 +1,5 @@
 // Package filter builds AIP-160 filter expressions for the API's List
-// methods: `name = "projects/web"`, `status = OPEN`, `labels.team = "x"`,
+// methods: `resource_name = "projects/web"`, `name = "web"`, `status = OPEN`, `labels.team = "x"`,
 // `(uid = "a" OR uid = "b")`. Every user-supplied value goes through Quote,
 // so it cannot break out of its string literal.
 package filter

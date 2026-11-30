@@ -27,16 +27,16 @@ type valuesServer struct {
 }
 
 func (s *valuesServer) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest) (*environmentv1.GetEnvironmentResponse, error) {
-	if req.GetName() != "projects/admiral/environments/prod" {
+	if req.GetResourceName() != "projects/admiral/environments/prod" {
 		return nil, status.Error(codes.NotFound, "environment not found")
 	}
 
-	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{Name: req.GetName()}}, nil
+	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{ResourceName: req.GetResourceName()}}, nil
 }
 
 func (s *valuesServer) GetEnvironmentComponentValues(_ context.Context, req *environmentv1.GetEnvironmentComponentValuesRequest) (*environmentv1.GetEnvironmentComponentValuesResponse, error) {
-	s.got = append(s.got, req.GetName())
-	if req.GetName() != "projects/admiral/environments/prod/components/admiral-platform" {
+	s.got = append(s.got, req.GetResourceName())
+	if req.GetResourceName() != "projects/admiral/environments/prod/components/admiral-platform" {
 		return nil, status.Error(codes.NotFound, "component not found")
 	}
 

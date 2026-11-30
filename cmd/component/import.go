@@ -107,7 +107,7 @@ A new version imported without --baseline-values keeps the previous one's.`,
 			defer c.Close() //nolint:errcheck
 
 			req := &registryv1.ImportComponentRequest{
-				Name:               componentName(name),
+				ResourceName:       componentName(name),
 				Artifact:           artifact,
 				Version:            version,
 				Tags:               tags,

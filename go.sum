@@ -1,5 +1,5 @@
-buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261128171743-c8d25fe08a78.2 h1:Zqinj+Od43MAM8qtPNzu/WcFQjtiML1CHIUq2Jtmkic=
-buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261128171743-c8d25fe08a78.2/go.mod h1:qxx21t7fnyvzCaJ8ea2YbDCY5CKPtqZ+glY4zQt7AtQ=
+buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261130013651-f68752a8b02b.2 h1:CoZqOGSrKt6o+FbeGVmXu4ssRYpiEXPk0Mrv6oJrjmI=
+buf.build/gen/go/admiral/common/protocolbuffers/go v1.36.12-20261130013651-f68752a8b02b.2/go.mod h1:qxx21t7fnyvzCaJ8ea2YbDCY5CKPtqZ+glY4zQt7AtQ=
 buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2 h1:NbnlmV26O7oZ1iM5tsCI+GEx+3ZSdrhvnKQ/eWSrLiY=
 buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2/go.mod h1:TCt1lluMFnctISJXvkIQ4x3ABrPuUKCWKyjKdkJNBpw=
 buf.build/go/protovalidate v1.4.0 h1:UjLrYbt5VX7+TMOs2+pG5FhZhIG1mSfK4EIopbb4LcM=
@@ -159,8 +159,8 @@ github.com/zclconf/go-cty-debug v0.0.0-20240509010212-0d6042c53940 h1:4r45xpDWB6
 github.com/zclconf/go-cty-debug v0.0.0-20240509010212-0d6042c53940/go.mod h1:CmBdvvj3nqzfzJ6nTCIwDTPZ56aVGvDrmztiO5g3qrM=
 go.admiral.io/bundle v1.7.0 h1:/UMVCcYKXP75ki4Erz5DkHX1hM23aEwR0mcvlgcA+oo=
 go.admiral.io/bundle v1.7.0/go.mod h1:uEkFaH5aDKceO3OxzwvfHk6bI4hYAyNG6cdQ/dGslGs=
-go.admiral.io/sdk v1.67.0 h1:Iv87vMpGAunQhIHBpWbCgdNVUMatEVUNH9JIPMcAeFA=
-go.admiral.io/sdk v1.67.0/go.mod h1:uK15pGMLEltVJVo7iz5PSWVAeV/VRSgAFxLys2OkzqM=
+go.admiral.io/sdk v1.68.0 h1:3pFda2C9AxU0fs6RBnB8wiF+awIjGTS0EXHg5lr23+I=
+go.admiral.io/sdk v1.68.0/go.mod h1:FPl9RInl2x7kzOO8DA0gzld1QZGigrItFaunY2L1Imc=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=

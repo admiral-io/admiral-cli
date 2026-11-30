@@ -11,7 +11,6 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	sourcev1 "go.admiral.io/sdk/proto/admiral/api/source/v1"
 )
@@ -70,7 +69,7 @@ console, where the repository is picked from the installation's list.`,
 			defer c.Close() //nolint:errcheck
 
 			src := &sourcev1.Source{
-				Description: description, Kind: kind, Location: location,
+				Name: args[0], Description: description, Kind: kind, Location: location,
 				Trigger: sourcev1.Source_REQUEST, Allows: allows,
 			}
 
@@ -86,14 +85,14 @@ console, where the repository is picked from the installation's list.`,
 				src.Grant = &sourcev1.Source_ConnectionId{ConnectionId: connection}
 			}
 
-			resp, err := c.Source().CreateSource(cmd.Context(), &sourcev1.CreateSourceRequest{SourceId: args[0], Source: src})
+			resp, err := c.Source().CreateSource(cmd.Context(), &sourcev1.CreateSourceRequest{Source: src})
 			if err != nil {
 				return createRefused(err, connection != "")
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Source, names.Last(resp.GetSource().GetName()), sourceTable.Render(p, resp.Source))
+			return p.PrintOne(resp.Source, resp.GetSource().GetName(), sourceTable.Render(p, resp.Source))
 		},
 	}
 

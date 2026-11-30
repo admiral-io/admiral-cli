@@ -55,7 +55,7 @@ describe is a human view. Use 'component get -o json' for the raw record.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			resp, err := c.Registry().GetComponent(cmd.Context(), &registryv1.GetComponentRequest{Name: componentName(args[0])})
+			resp, err := c.Registry().GetComponent(cmd.Context(), &registryv1.GetComponentRequest{ResourceName: componentName(args[0])})
 			if err != nil {
 				return err
 			}
@@ -63,7 +63,7 @@ describe is a human view. Use 'component get -o json' for the raw record.`,
 			sec := readComponentSections(cmd.Context(), c, resp.Component)
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintDescribe(describeComponent(resp.Component, sec), "admiral component get "+last(resp.GetComponent().GetName()))
+			return p.PrintDescribe(describeComponent(resp.Component, sec), "admiral component get "+resp.GetComponent().GetName())
 		},
 	}
 
@@ -94,7 +94,7 @@ func readComponentSections(ctx context.Context, c sdkclient.AdmiralClient, comp 
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		sec.versions, sec.versionsErr = componentVersions(gctx, c.Registry(), comp.GetName())
+		sec.versions, sec.versionsErr = componentVersions(gctx, c.Registry(), comp.GetResourceName())
 		return nil
 	})
 	g.Go(func() error {
@@ -159,7 +159,7 @@ func runningVersions(ctx context.Context, c environmentv1.EnvironmentAPIClient, 
 
 		for _, ec := range resp.GetComponents() {
 			id := ec.GetVersion().GetVersionId()
-			out[id] = append(out[id], names.EnvPath(ec.GetName()))
+			out[id] = append(out[id], names.EnvPath(ec.GetResourceName()))
 		}
 
 		unreadable = resp.GetUnreadableEnvironments()
@@ -178,7 +178,7 @@ func runningVersions(ctx context.Context, c environmentv1.EnvironmentAPIClient, 
 // upstreamVersions is the origin's source and what it lists for the
 // artifact now. The source is nil when it could not be read.
 func upstreamVersions(ctx context.Context, c sourcev1.SourceAPIClient, o *registryv1.SourceOrigin) (*sourcev1.Source, []*sourcev1.SourceVersion, error) {
-	resp, err := c.GetSource(ctx, &sourcev1.GetSourceRequest{Name: "sources/" + o.GetSourceId()})
+	resp, err := c.GetSource(ctx, &sourcev1.GetSourceRequest{ResourceName: "sources/" + o.GetSourceId()})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -195,7 +195,7 @@ func upstreamVersions(ctx context.Context, c sourcev1.SourceAPIClient, o *regist
 	token := ""
 	for {
 		vs, err := c.ListSourceVersions(ctx, &sourcev1.ListSourceVersionsRequest{
-			Name: src.GetName(), Artifact: artifact, PageSize: 200, PageToken: token,
+			ResourceName: src.GetResourceName(), Artifact: artifact, PageSize: 200, PageToken: token,
 		})
 		if err != nil {
 			return src, nil, err
@@ -281,14 +281,14 @@ func versionName(v *registryv1.Version) string {
 
 func describeComponent(comp *registryv1.Component, sec componentSections) *output.Describe {
 	d := output.NewDescribe()
-	d.Field("Name", last(comp.GetName()))
+	d.Field("Name", comp.GetName())
 	d.Field("ID", comp.GetUid())
 	d.Field("Description", comp.Description)
 	d.Fields("Labels", output.LabelLines(comp.Labels))
 
 	sources := map[string]string{}
 	if sec.source != nil {
-		sources[sec.source.GetUid()] = last(sec.source.GetName())
+		sources[sec.source.GetUid()] = sec.source.GetName()
 	}
 
 	d.Field("Origin", originLabel(comp.Origin, sources))
@@ -354,7 +354,7 @@ func describeNewer(d *output.Describe, comp *registryv1.Component, sec component
 
 	title := "Newer Upstream"
 	if sec.source != nil {
-		title = "Newer In " + last(sec.source.GetName())
+		title = "Newer In " + sec.source.GetName()
 	}
 
 	if err := firstErr(sec.upstreamErr, sec.versionsErr); err != nil {
@@ -379,7 +379,7 @@ func describeNewer(d *output.Describe, comp *registryv1.Component, sec component
 	})
 
 	if len(newer) > 0 {
-		d.Hint(fmt.Sprintf("To import the newest, run: admiral component import %s --version %s", last(comp.GetName()), newer[0]))
+		d.Hint(fmt.Sprintf("To import the newest, run: admiral component import %s --version %s", comp.GetName(), newer[0]))
 	}
 }
 

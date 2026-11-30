@@ -32,7 +32,7 @@ func TestPlanRunsInTheChangeSetsEnvironment(t *testing.T) {
 	cmd.SetContext(context.Background())
 
 	runs := &createRunClient{}
-	cs := &changesetv1.ChangeSet{Uid: csID, Name: "projects/shop/environments/prod/changesets/" + csID}
+	cs := &changesetv1.ChangeSet{Uid: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
 	require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, runs, cs, rev, planOptions{noWait: true}))
 	require.Equal(t, "projects/shop/environments/prod", runs.got.GetParent())
 	require.Equal(t, csID, runs.got.GetRun().GetChangeSetId())

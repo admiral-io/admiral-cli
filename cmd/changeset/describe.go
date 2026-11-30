@@ -58,7 +58,7 @@ describe is a human view. Use 'changeset get -o json' for the raw record and
 
 			ctx := cmd.Context()
 
-			resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: csName})
+			resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}
@@ -71,7 +71,7 @@ describe is a human view. Use 'changeset get -o json' for the raw record and
 
 			g, gctx := errgroup.WithContext(ctx)
 			g.Go(func() error {
-				sec.diff, sec.diffErr = c.ChangeSet().DiffChangeSet(gctx, &changesetv1.DiffChangeSetRequest{Name: csName})
+				sec.diff, sec.diffErr = c.ChangeSet().DiffChangeSet(gctx, &changesetv1.DiffChangeSetRequest{ResourceName: csName})
 				return nil
 			})
 			g.Go(func() error {
@@ -111,7 +111,7 @@ func listChangeSetRuns(ctx context.Context, c sdkclient.AdmiralClient, cs *chang
 
 // changeSetRunsRequest lists a changeset's runs within its environment.
 func changeSetRunsRequest(cs *changesetv1.ChangeSet) *runv1.ListRunsRequest {
-	parent := names.EnvironmentOf(cs.GetName())
+	parent := names.EnvironmentOf(cs.GetResourceName())
 	if parent == "" {
 		parent = names.AnyEnvironment
 	}
@@ -126,7 +126,7 @@ func changeSetRunsRequest(cs *changesetv1.ChangeSet) *runv1.ListRunsRequest {
 // environmentPath names where the changeset goes as project/environment, as
 // the commands that take an environment write it, from the changeset's name.
 func environmentPath(cs *changesetv1.ChangeSet) string {
-	if p := names.EnvPath(cs.GetName()); p != "" {
+	if p := names.EnvPath(cs.GetResourceName()); p != "" {
 		return p
 	}
 

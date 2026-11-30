@@ -59,9 +59,9 @@ The changeset is named by its ID.`,
 			defer c.Close() //nolint:errcheck
 
 			resp, err := c.ChangeSet().RevertChangeSet(cmd.Context(), &changesetv1.RevertChangeSetRequest{
-				Name:       names.ChangeSet(args[0]),
-				ChangeSet:  &changesetv1.ChangeSet{Title: title, Description: description},
-				Components: components,
+				ResourceName: names.ChangeSet(args[0]),
+				ChangeSet:    &changesetv1.ChangeSet{Title: title, Description: description},
+				Components:   components,
 			})
 			if err != nil {
 				return err
@@ -80,7 +80,7 @@ The changeset is named by its ID.`,
 				return p.PrintOne(cs, cs.GetUid(), changeSetTable.Render(p, cs))
 			}
 
-			got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{Name: cs.GetName()})
+			got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: cs.GetResourceName()})
 			if err != nil {
 				return err
 			}

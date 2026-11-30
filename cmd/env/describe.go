@@ -75,14 +75,14 @@ describe is a human view. Use 'env get -o json' for the raw record.`,
 			}
 
 			envResp, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{
-				Name: envName,
+				ResourceName: envName,
 			})
 			if err != nil {
 				return err
 			}
 
 			e := envResp.GetEnvironment()
-			envName = e.GetName()
+			envName = e.GetResourceName()
 
 			// The environment is the view; the
 			// sections below are assembled from further reads. A section
@@ -156,7 +156,7 @@ describe is a human view. Use 'env get -o json' for the raw record.`,
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
 			return p.PrintDescribe(describeEnv(e, sec),
-				"admiral env get "+names.EnvPath(e.GetName()))
+				"admiral env get "+names.EnvPath(e.GetResourceName()))
 		},
 	}
 
@@ -214,10 +214,10 @@ func componentValues(ctx context.Context, c sdkclient.AdmiralClient, comps []*en
 	var g errgroup.Group
 	for _, comp := range comps {
 		g.Go(func() error {
-			v := readSetValues(ctx, c, comp.GetName())
+			v := readSetValues(ctx, c, comp.GetResourceName())
 
 			mu.Lock()
-			out[names.Last(comp.GetName())] = v
+			out[comp.GetName()] = v
 			mu.Unlock()
 
 			return nil
@@ -233,7 +233,7 @@ func componentValues(ctx context.Context, c sdkclient.AdmiralClient, comps []*en
 // projects/p/environments/e/components/c.
 func readSetValues(ctx context.Context, c sdkclient.AdmiralClient, comp string) setValues {
 	resp, err := c.Environment().GetEnvironmentComponentValues(ctx, &environmentv1.GetEnvironmentComponentValuesRequest{
-		Name: comp,
+		ResourceName: comp,
 	})
 	if err != nil {
 		return setValues{err: err}
@@ -308,10 +308,10 @@ func (s envSections) permissionDenied() bool {
 // describeEnv assembles the operator view from the pieces describe fetched.
 func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe {
 	openCS, runs := sec.openCS, sec.runs
-	path := names.EnvPath(e.GetName())
+	path := names.EnvPath(e.GetResourceName())
 	d := output.NewDescribe()
-	d.Field("Name", names.Last(e.GetName()))
-	d.Field("Project", names.Segment(e.GetName(), "projects"))
+	d.Field("Name", e.GetName())
+	d.Field("Project", names.Segment(e.GetResourceName(), "projects"))
 	d.Field("ID", e.GetUid())
 	d.Field("Description", e.Description)
 	d.Fields("Labels", output.LabelLines(e.Labels))
@@ -461,13 +461,13 @@ func describeComponents(d *output.Describe, sec envSections, path string) {
 				behind = n.GetReference()
 			}
 
-			rows = append(rows, []string{names.Last(c.GetName()), output.FormatEnumKebab(c.Kind), resolve.VersionLabel(c.Version, sec.tags), applied, behind})
+			rows = append(rows, []string{c.GetName(), output.FormatEnumKebab(c.Kind), resolve.VersionLabel(c.Version, sec.tags), applied, behind})
 		}
 
 		b.Table([]string{"Name", "Kind", "Version", "Applied", "Behind"}, rows)
 
 		for _, c := range sec.comps {
-			comp := names.Last(c.GetName())
+			comp := c.GetName()
 
 			v, ok := sec.values[comp]
 			if !ok {
@@ -481,7 +481,7 @@ func describeComponents(d *output.Describe, sec envSections, path string) {
 	if len(sec.comps) > 0 {
 		name := "<component>"
 		if len(sec.comps) == 1 {
-			name = names.Last(sec.comps[0].GetName())
+			name = sec.comps[0].GetName()
 		}
 
 		d.Hint(fmt.Sprintf("To see a component's values, run: admiral env values %s %s", path, name))
@@ -536,7 +536,7 @@ func runOr(ctx context.Context, c sdkclient.AdmiralClient, runID, changeSetID st
 		return latestRun(ctx, c, changeSetID)
 	}
 
-	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{Name: names.Run(runID)})
+	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(runID)})
 	if err != nil {
 		return nil
 	}
@@ -547,12 +547,12 @@ func runOr(ctx context.Context, c sdkclient.AdmiralClient, runID, changeSetID st
 // latestRun is a changeset's newest run, or nil when it has none or cannot
 // be read.
 func latestRun(ctx context.Context, c sdkclient.AdmiralClient, changeSetID string) *runv1.Run {
-	cs, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{Name: names.ChangeSet(changeSetID)})
+	cs, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(changeSetID)})
 	if err != nil || cs.GetChangeSet().GetLatestRunId() == "" {
 		return nil
 	}
 
-	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{Name: names.Run(cs.GetChangeSet().GetLatestRunId())})
+	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(cs.GetChangeSet().GetLatestRunId())})
 	if err != nil {
 		return nil
 	}
@@ -587,7 +587,7 @@ func agentNames(ctx context.Context, c sdkclient.AdmiralClient, assigned []*envi
 	}
 
 	for _, a := range resp.GetAgents() {
-		out[a.GetUid()] = names.Last(a.GetName())
+		out[a.GetUid()] = a.GetName()
 	}
 
 	return out

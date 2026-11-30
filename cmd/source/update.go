@@ -8,7 +8,6 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
@@ -81,7 +80,7 @@ Tightening --allows never touches what already runs; it stops new imports.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Source, names.Last(resp.GetSource().GetName()), sourceTable.Render(p, resp.Source))
+			return p.PrintOne(resp.Source, resp.GetSource().GetName(), sourceTable.Render(p, resp.Source))
 		},
 	}
 

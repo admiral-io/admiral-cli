@@ -11,7 +11,6 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
-	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -105,7 +104,7 @@ one that is dropped stops serving the environment.`,
 			}
 
 			// Read-modify-write so untouched fields keep their values.
-			current, err := c.Environment().GetEnvironment(cmd.Context(), &environmentv1.GetEnvironmentRequest{Name: envName})
+			current, err := c.Environment().GetEnvironment(cmd.Context(), &environmentv1.GetEnvironmentRequest{ResourceName: envName})
 			if err != nil {
 				return err
 			}
@@ -174,7 +173,7 @@ one that is dropped stops serving the environment.`,
 				output.Writef(p.Err(), "%s\n", line)
 			}
 
-			return p.PrintOne(e, names.Last(e.GetName()), envTable.Render(p, e))
+			return p.PrintOne(e, e.GetName(), envTable.Render(p, e))
 		},
 	}
 
@@ -201,7 +200,7 @@ func settingChanges(before, after *environmentv1.Environment) []string {
 			out = append(out, fmt.Sprintf("%s: %s -> %s", what, orNone(from), orNone(to)))
 		}
 	}
-	change("name", names.Last(before.GetName()), names.Last(after.GetName()))
+	change("name", before.GetName(), after.GetName())
 	change("approvals", approvals(before), approvals(after))
 	change("agents", agentIDs(before), agentIDs(after))
 	change("namespace", namespaces(before), namespaces(after))
@@ -215,7 +214,7 @@ func settingChanges(before, after *environmentv1.Environment) []string {
 // renameRequest renames e to the name newName, guarded by the etag it was
 // read with.
 func renameRequest(e *environmentv1.Environment, newName string) *environmentv1.RenameEnvironmentRequest {
-	return &environmentv1.RenameEnvironmentRequest{Name: e.GetName(), EnvironmentId: newName, Etag: e.GetEtag()}
+	return &environmentv1.RenameEnvironmentRequest{ResourceName: e.GetResourceName(), NewName: newName, Etag: e.GetEtag()}
 }
 
 func orNone(s string) string {
