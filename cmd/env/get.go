@@ -41,13 +41,13 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			envID, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, name)
+			envName, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, name)
 			if err != nil {
 				return err
 			}
 
 			resp, err := c.Environment().GetEnvironment(cmd.Context(), &environmentv1.GetEnvironmentRequest{
-				EnvironmentId: envID,
+				ResourceName: envName,
 			})
 			if err != nil {
 				return err
@@ -55,7 +55,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Environment, resp.Environment.Name, envTable.Render(p, resp.Environment))
+			return p.PrintOne(resp.Environment, resp.Environment.GetName(), envTable.Render(p, resp.Environment))
 		},
 	}
 

@@ -157,7 +157,7 @@ component. This is the form CI runs on every push.`,
 			ver := resp.Version
 			ver.Tags = applyTags(cmd.Context(), p, c, resp, packed, afterPublish{})
 
-			return p.PrintOne(ver, resp.Component.Name+"@"+ver.Digest, versionTable.Render(p, ver))
+			return p.PrintOne(ver, publishedRef(resp.GetComponent(), ver), versionTable.Render(p, ver))
 		},
 	}
 
@@ -205,7 +205,7 @@ func pack(ctx context.Context, p *output.Printer, abs, display string) (*bundle.
 
 type publishRequest struct {
 	name        string
-	kind        registryv1.ComponentKind
+	kind        registryv1.Component_Kind
 	tags        []string
 	description string
 	labels      map[string]string
@@ -222,13 +222,13 @@ func publishOne(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient
 	}
 
 	resp, err := c.Registry().PublishComponent(cmd.Context(), &registryv1.PublishComponentRequest{
-		Name:        req.name,
-		Kind:        req.kind,
-		Tags:        req.tags,
-		Description: req.description,
-		Labels:      req.labels,
+		ResourceName: componentName(req.name),
+		Kind:         req.kind,
+		Tags:         req.tags,
+		Description:  req.description,
+		Labels:       req.labels,
 		Provenance: &registryv1.Provenance{
-			Kind:         registryv1.Provenance_KIND_PUSH,
+			Kind:         registryv1.Provenance_PUSH,
 			Uri:          prov.URI,
 			Commit:       prov.Commit,
 			Path:         prov.Path,
@@ -250,9 +250,9 @@ func publishOne(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient
 // only with --verbose.
 func reportPublished(cmd *cobra.Command, p *output.Printer, comp *registryv1.Component, ver *registryv1.Version, unchanged bool) {
 	if unchanged {
-		output.Writef(p.Err(), "%s already published as %s; nothing written\n", comp.Name, shortDigest(ver.Digest))
+		output.Writef(p.Err(), "%s already published as %s; nothing written\n", comp.GetName(), shortDigest(ver.Digest))
 	} else {
-		output.Writef(p.Err(), "Published %s@%s\n", comp.Name, ver.Digest)
+		output.Writef(p.Err(), "Published %s\n", publishedRef(comp, ver))
 	}
 
 	verbose, _ := cmd.Flags().GetBool("verbose")
@@ -267,7 +267,7 @@ func reportPublished(cmd *cobra.Command, p *output.Printer, comp *registryv1.Com
 
 		seen[line] = true
 
-		if f.Severity == registryv1.FindingSeverity_FINDING_SEVERITY_INFO && !verbose {
+		if f.Severity == registryv1.FindingSeverity_INFO && !verbose {
 			hidden++
 			continue
 		}
@@ -280,16 +280,16 @@ func reportPublished(cmd *cobra.Command, p *output.Printer, comp *registryv1.Com
 	}
 }
 
-func kindEnum(kind string) registryv1.ComponentKind {
+func kindEnum(kind string) registryv1.Component_Kind {
 	switch kind {
 	case "terraform":
-		return registryv1.ComponentKind_COMPONENT_KIND_TERRAFORM
+		return registryv1.Component_TERRAFORM
 	case "helm":
-		return registryv1.ComponentKind_COMPONENT_KIND_HELM
+		return registryv1.Component_HELM
 	case "manifests":
-		return registryv1.ComponentKind_COMPONENT_KIND_MANIFESTS
+		return registryv1.Component_MANIFESTS
 	default:
-		return registryv1.ComponentKind_COMPONENT_KIND_UNSPECIFIED
+		return registryv1.Component_KIND_UNSPECIFIED
 	}
 }
 

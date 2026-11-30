@@ -41,15 +41,15 @@ its provenance; nothing new comes through it.`,
 				return err
 			}
 
-			if err := input.Confirm(cmd, yes, "Delete source "+src.Name); err != nil {
+			if err := input.Confirm(cmd, yes, "Delete source "+src.GetName()); err != nil {
 				return err
 			}
 
-			if _, err := c.Source().DeleteSource(cmd.Context(), &sourcev1.DeleteSourceRequest{SourceId: src.Id}); err != nil {
+			if _, err := c.Source().DeleteSource(cmd.Context(), &sourcev1.DeleteSourceRequest{ResourceName: src.GetResourceName(), Etag: src.GetEtag()}); err != nil {
 				return err
 			}
 
-			output.Confirmed(cmd.ErrOrStderr(), "source", src.Name, "deleted")
+			output.Confirmed(cmd.ErrOrStderr(), "source", src.GetName(), "deleted")
 
 			return nil
 		},

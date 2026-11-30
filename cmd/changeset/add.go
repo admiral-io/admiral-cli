@@ -14,6 +14,7 @@ import (
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
 	"go.admiral.io/cli/internal/manifest"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/valuesfile"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
@@ -72,7 +73,7 @@ component and its values are one revision.`,
 			}
 
 			if name == "" {
-				name = src.Name
+				name = names.Last(src.GetResourceName())
 			}
 
 			if err := componentName(name); err != nil {
@@ -165,7 +166,7 @@ func registryRef(s string) (*changesetv1.RegistryRef, error) {
 		return nil, cmderr.Usage("invalid registry component name %q: lowercase letters, digits and hyphens, starting with a letter", name)
 	}
 
-	return &changesetv1.RegistryRef{Name: name, Reference: ref}, nil
+	return &changesetv1.RegistryRef{ResourceName: "components/" + name, Reference: ref}, nil
 }
 
 // readValues reads and parses a values file. The warnings name each map

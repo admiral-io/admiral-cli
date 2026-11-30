@@ -10,12 +10,11 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
-	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
-	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 	serviceaccountv1 "go.admiral.io/sdk/proto/admiral/api/serviceaccount/v1"
 )
 
@@ -38,12 +37,12 @@ describe is a human view. Use 'agent get -o json' for the raw record.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
+			name, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
 			if err != nil {
 				return err
 			}
 
-			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{AgentId: id})
+			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -68,7 +67,7 @@ describe is a human view. Use 'agent get -o json' for the raw record.`,
 func describeAgent(ctx context.Context, c sdkclient.AdmiralClient, a *agentv1.Agent) (*output.Describe, error) {
 	d := output.NewDescribe()
 	d.Field("Name", a.GetName())
-	d.Field("ID", a.GetId())
+	d.Field("ID", a.GetUid())
 	d.Field("Kind", output.FormatEnumKebab(a.GetKind()))
 	d.Field("Health", output.FormatEnum(a.GetHealth()))
 	d.Field("Last Seen", lastSeen(a))
@@ -103,7 +102,7 @@ func describeAgent(ctx context.Context, c sdkclient.AdmiralClient, a *agentv1.Ag
 // reports whether the read was denied.
 func addServiceAccount(ctx context.Context, d *output.Describe, c sdkclient.AdmiralClient, a *agentv1.Agent) (bool, error) {
 	resp, err := c.ServiceAccount().GetServiceAccount(ctx,
-		&serviceaccountv1.GetServiceAccountRequest{ServiceAccountId: a.GetServiceAccountId()})
+		&serviceaccountv1.GetServiceAccountRequest{ResourceName: "serviceAccounts/" + a.GetServiceAccountId()})
 
 	denied := status.Code(err) == codes.PermissionDenied
 	if err != nil && !denied {
@@ -134,7 +133,7 @@ func addServiceAccount(ctx context.Context, d *output.Describe, c sdkclient.Admi
 // addGrants lists who may use the agent, projects and environments by
 // name. It reports whether the read was denied.
 func addGrants(ctx context.Context, d *output.Describe, c sdkclient.AdmiralClient, a *agentv1.Agent) (bool, error) {
-	resp, err := c.Agent().ListAgentGrants(ctx, &agentv1.ListAgentGrantsRequest{AgentId: a.GetId()})
+	resp, err := c.Agent().ListAgentGrants(ctx, &agentv1.ListAgentGrantsRequest{ResourceName: a.GetResourceName()})
 	switch {
 	case status.Code(err) == codes.PermissionDenied:
 		d.Unavailable("Granted To", cmderr.Format(err))
@@ -158,18 +157,12 @@ func addGrants(ctx context.Context, d *output.Describe, c sdkclient.AdmiralClien
 func grantName(ctx context.Context, c sdkclient.AdmiralClient, g *agentv1.AgentGrant) string {
 	switch {
 	case g.GetProjectId() != "":
-		if resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ProjectId: g.GetProjectId()}); err == nil {
-			return "app:" + resp.GetProject().GetName()
+		if name, err := resolve.Project(ctx, c.Project(), g.GetProjectId()); err == nil {
+			return "project:" + names.Last(name)
 		}
 	case g.GetEnvironmentId() != "":
-		env, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{EnvironmentId: g.GetEnvironmentId()})
-		if err != nil {
-			break
-		}
-
-		app, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ProjectId: env.GetEnvironment().GetProjectId()})
-		if err == nil {
-			return "env:" + app.GetProject().GetName() + "/" + env.GetEnvironment().GetName()
+		if name, err := resolve.Environment(ctx, c.Environment(), c.Project(), "", g.GetEnvironmentId()); err == nil {
+			return "env:" + names.EnvPath(name)
 		}
 	}
 

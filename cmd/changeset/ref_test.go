@@ -40,15 +40,19 @@ type appClient struct {
 }
 
 func (appClient) ListProjects(context.Context, *projectv1.ListProjectsRequest, ...grpc.CallOption) (*projectv1.ListProjectsResponse, error) {
-	return &projectv1.ListProjectsResponse{Projects: []*projectv1.Project{{Id: shopID, Name: "shop"}}}, nil
+	return &projectv1.ListProjectsResponse{Projects: []*projectv1.Project{{Uid: shopID, ResourceName: "projects/shop", Name: "shop"}}}, nil
 }
 
 type envClient struct {
 	environmentv1.EnvironmentAPIClient
 }
 
+func (envClient) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest, _ ...grpc.CallOption) (*environmentv1.GetEnvironmentResponse, error) {
+	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{Uid: devID, ResourceName: req.GetResourceName()}}, nil
+}
+
 func (envClient) ListEnvironments(context.Context, *environmentv1.ListEnvironmentsRequest, ...grpc.CallOption) (*environmentv1.ListEnvironmentsResponse, error) {
-	return &environmentv1.ListEnvironmentsResponse{Environments: []*environmentv1.Environment{{Id: devID, Name: "dev"}}}, nil
+	return &environmentv1.ListEnvironmentsResponse{Environments: []*environmentv1.Environment{{Uid: devID, ResourceName: "projects/shop/environments/dev", Name: "dev"}}}, nil
 }
 
 type changeSetClient struct {
@@ -81,20 +85,26 @@ func resolveWith(t *testing.T, ref string, open ...*changesetv1.ChangeSet) (stri
 
 // An ID is used as given, with no lookup.
 func TestResolveAnIDAsksNothing(t *testing.T) {
-	id, cs, err := resolveWith(t, csID)
+	name, cs, err := resolveWith(t, csID)
 	require.NoError(t, err)
-	require.Equal(t, csID, id)
+	require.Equal(t, "projects/-/environments/-/changesets/"+csID, name)
 	require.Nil(t, cs.req)
+
+	full := "projects/shop/environments/dev/changesets/" + csID
+	name, _, err = resolveWith(t, full)
+	require.NoError(t, err)
+	require.Equal(t, full, name, "a full name passes through")
 }
 
 // project/environment resolves to the environment's one open changeset, asked for by
 // status so an applied or closed one never counts.
 func TestResolveTheOneOpenChangeSet(t *testing.T) {
-	id, cs, err := resolveWith(t, "shop/dev", &changesetv1.ChangeSet{Id: csID, Title: "First deploy"})
+	name := "projects/shop/environments/dev/changesets/" + csID
+	got, cs, err := resolveWith(t, "shop/dev", &changesetv1.ChangeSet{Uid: csID, ResourceName: name, Title: "First deploy"})
 	require.NoError(t, err)
-	require.Equal(t, csID, id)
-	require.Equal(t, devID, cs.req.GetEnvironmentId())
-	require.Contains(t, cs.req.GetFilter(), "STATUS_OPEN")
+	require.Equal(t, name, got)
+	require.Equal(t, "projects/shop/environments/dev", cs.req.GetParent())
+	require.Equal(t, "status = OPEN", cs.req.GetFilter())
 }
 
 func TestResolveNoOpenChangeSetSaysHowToStartOne(t *testing.T) {
@@ -107,8 +117,8 @@ func TestResolveNoOpenChangeSetSaysHowToStartOne(t *testing.T) {
 // would apply someone else's change.
 func TestResolveSeveralOpenChangeSetsRefuses(t *testing.T) {
 	_, _, err := resolveWith(t, "shop/dev",
-		&changesetv1.ChangeSet{Id: "cs-aaaaaaaaaaaa", Title: "Add orders"},
-		&changesetv1.ChangeSet{Id: "cs-bbbbbbbbbbbb", Title: "Bump api", Behind: true},
+		&changesetv1.ChangeSet{Uid: "cs-aaaaaaaaaaaa", Title: "Add orders"},
+		&changesetv1.ChangeSet{Uid: "cs-bbbbbbbbbbbb", Title: "Bump api", Behind: true},
 	)
 	require.Error(t, err)
 	msg := err.Error()

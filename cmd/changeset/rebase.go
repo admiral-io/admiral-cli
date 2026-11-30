@@ -13,6 +13,7 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/valuesfile"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
@@ -62,13 +63,15 @@ the changeset's approvals.`,
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
-			got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ChangeSetId: csID})
+			csID := names.Last(csName)
+
+			got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}
@@ -86,9 +89,9 @@ the changeset's approvals.`,
 			head := got.GetChangeSet().GetHeadRevision()
 
 			resp, err := c.ChangeSet().RebaseChangeSet(cmd.Context(), &changesetv1.RebaseChangeSetRequest{
-				ChangeSetId: csID,
-				IfRevision:  &head,
-				Resolutions: resolutions,
+				ResourceName: csName,
+				IfRevision:   &head,
+				Resolutions:  resolutions,
 			})
 			if err != nil {
 				return err
@@ -149,11 +152,11 @@ func parseKeeps(changeSet, env []string) ([]keep, error) {
 
 		return nil
 	}
-	if err := add("keep-changeset", changesetv1.Resolution_KEEP_CHANGE_SET, changeSet); err != nil {
+	if err := add("keep-changeset", changesetv1.Resolution_CHANGE_SET, changeSet); err != nil {
 		return nil, err
 	}
 
-	if err := add("keep-environment", changesetv1.Resolution_KEEP_ENVIRONMENT, env); err != nil {
+	if err := add("keep-environment", changesetv1.Resolution_ENVIRONMENT, env); err != nil {
 		return nil, err
 	}
 
@@ -161,8 +164,8 @@ func parseKeeps(changeSet, env []string) ([]keep, error) {
 }
 
 func conflictPath(c *changesetv1.Conflict) []string {
-	keys := make([]string, 0, len(c.GetPath()))
-	for _, s := range c.GetPath() {
+	keys := make([]string, 0, len(c.GetPathSegments()))
+	for _, s := range c.GetPathSegments() {
 		keys = append(keys, s.GetKey())
 	}
 
@@ -176,7 +179,7 @@ func (k keep) matches(c *changesetv1.Conflict) bool {
 		return false
 	}
 
-	if c.GetKind() == changesetv1.Conflict_KIND_VALUE {
+	if c.GetKind() == changesetv1.Conflict_VALUE {
 		return len(k.path) > 0 && slices.Equal(k.path, conflictPath(c))
 	}
 
@@ -203,11 +206,11 @@ func resolveConflicts(csID string, conflicts []*changesetv1.Conflict, wanted []k
 		used[i] = true
 
 		k := wanted[i]
-		if c.GetKind() == changesetv1.Conflict_KIND_REMOVED && k.side != changesetv1.Resolution_KEEP_ENVIRONMENT {
+		if c.GetKind() == changesetv1.Conflict_REMOVED && k.side != changesetv1.Resolution_ENVIRONMENT {
 			return nil, cmderr.Usage("%s was removed from the environment; only --keep-environment %s resolves it", k.component, k.component)
 		}
 
-		out = append(out, &changesetv1.Resolution{Component: c.GetComponent(), Kind: c.GetKind(), Path: c.GetPath(), Keep: k.side})
+		out = append(out, &changesetv1.Resolution{Component: c.GetComponent(), Kind: c.GetKind(), PathSegments: c.GetPathSegments(), Keep: k.side})
 	}
 
 	for i, k := range wanted {
@@ -236,14 +239,14 @@ func conflictList(csID string, conflicts []*changesetv1.Conflict) string {
 	for _, c := range conflicts {
 		target := strings.Join(append([]string{c.GetComponent()}, conflictPath(c)...), ".")
 		switch c.GetKind() {
-		case changesetv1.Conflict_KIND_VALUE:
+		case changesetv1.Conflict_VALUE:
 			fmt.Fprintf(&b, "\n  %s: changeset %s, environment %s", target, orAbsent(c.GetChangeSetValueJson()), orAbsent(c.GetEnvironmentValueJson()))
 			fmt.Fprintf(&b, "\n    --keep-changeset %s  or  --keep-environment %s", target, target)
-		case changesetv1.Conflict_KIND_VERSION:
+		case changesetv1.Conflict_VERSION:
 			fmt.Fprintf(&b, "\n  %s version: changeset %s, environment %s", target,
 				cmp.Or(shortDigest(c.GetChangeSetVersion().GetDigest()), "(none)"), cmp.Or(shortDigest(c.GetEnvironmentVersion().GetDigest()), "(none)"))
 			fmt.Fprintf(&b, "\n    --keep-changeset %s  or  --keep-environment %s", target, target)
-		case changesetv1.Conflict_KIND_REMOVED:
+		case changesetv1.Conflict_REMOVED:
 			fmt.Fprintf(&b, "\n  %s: the environment no longer has it", target)
 			fmt.Fprintf(&b, "\n    --keep-environment %s", target)
 		}

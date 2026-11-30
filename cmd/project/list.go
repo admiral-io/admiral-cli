@@ -64,7 +64,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "projects",
 				Items:         output.Messages(apps),
-				Name:          func(i int) string { return apps[i].Name },
+				Name:          func(i int) string { return apps[i].GetName() },
 				NextPageToken: next,
 			}, projectTable.Render(p, apps...))
 		},

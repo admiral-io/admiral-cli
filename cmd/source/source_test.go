@@ -38,9 +38,9 @@ func TestSourceRefusesLocallyWhatItCan(t *testing.T) {
 		{[]string{"create", "argo"}, "name the location with one of --helm, --oci, --terraform or --git"},
 		{[]string{"create", "argo", "--helm", "https://a", "--git", "https://b"}, "a source is one location; pass one of --helm, --git"},
 		{[]string{"create", "argo", "--helm", " "}, "--helm needs a location"},
-		{[]string{"create", "argo", "--helm", "https://a", "--credential", "c", "--integration", "i"}, "--credential or --integration, not both"},
+		{[]string{"create", "argo", "--helm", "https://a", "--credential", "c", "--connection", "int-1"}, "--credential or --connection, not both"},
 		{[]string{"update", "argo"}, "at least one of"},
-		{[]string{"update", "argo", "--credential", "c", "--clear-grant"}, "pass one of --credential, --integration or --clear-grant"},
+		{[]string{"update", "argo", "--credential", "c", "--clear-grant"}, "pass one of --credential, --connection or --clear-grant"},
 		{[]string{"delete", "argo"}, "--yes required when not running interactively"},
 		{[]string{"search"}, "missing argument"},
 		{[]string{"search", "a", "b", "c"}, "accepts at most 2 arg(s)"},
@@ -63,6 +63,7 @@ func TestCellsSayWhatEmptyMeans(t *testing.T) {
 	assert.Equal(t, "argo-rollouts,cert-*", formatAllows([]string{"argo-rollouts", "cert-*"}))
 	assert.Equal(t, "none", formatGrant(&sourcev1.Source{}))
 	assert.Equal(t, "credential cred-1", formatGrant(&sourcev1.Source{Grant: &sourcev1.Source_CredentialId{CredentialId: "cred-1"}}))
-	assert.Equal(t, "needs-attention: gone", formatStatus(&sourcev1.Source{Status: sourcev1.Source_STATUS_NEEDS_ATTENTION, StatusReason: "gone"}))
-	assert.Equal(t, "helm", kindName(sourcev1.Source_KIND_HELM_REPO))
+	assert.Equal(t, "connection int-1", formatGrant(&sourcev1.Source{Grant: &sourcev1.Source_ConnectionId{ConnectionId: "int-1"}}))
+	assert.Equal(t, "needs-attention: gone", formatStatus(&sourcev1.Source{Status: sourcev1.Source_NEEDS_ATTENTION, StatusReason: "gone"}))
+	assert.Equal(t, "helm", kindName(sourcev1.Source_HELM_REPO))
 }

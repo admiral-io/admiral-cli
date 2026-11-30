@@ -26,9 +26,14 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
+			parent, err := ownKeys(cmd.Context(), c)
+			if err != nil {
+				return err
+			}
+
 			keys, next, err := flags.Pages(paging, func(token string) ([]*apikeyv1.ApiKey, string, error) {
 				resp, err := c.ApiKey().ListApiKeys(cmd.Context(), &apikeyv1.ListApiKeysRequest{
-					PageSize: paging.PageSize, PageToken: token,
+					Parent: parent, PageSize: paging.PageSize, PageToken: token,
 				})
 				if err != nil {
 					return nil, "", err
@@ -45,7 +50,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "api keys",
 				Items:         output.Messages(keys),
-				Name:          func(i int) string { return keys[i].Name },
+				Name:          func(i int) string { return keys[i].GetName() },
 				NextPageToken: next,
 			}, apiKeyTable.Render(p, keys...))
 		},

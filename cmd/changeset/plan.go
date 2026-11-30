@@ -12,6 +12,7 @@ import (
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
@@ -59,13 +60,15 @@ approve' and 'admiral changeset apply'.`,
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
 			defer c.Close() //nolint:errcheck
 
-			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ChangeSetId: csID})
+			csID := names.Last(csName)
+
+			resp, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}
@@ -135,14 +138,19 @@ func (po *planOptions) check(cmd *cobra.Command) error {
 // for it to settle. The exit code is the run's outcome.
 func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPIClient, cs *changesetv1.ChangeSet, rev *changesetv1.Revision, po planOptions) error {
 	if rev == nil {
-		return fmt.Errorf("the server returned no revision for %s", cs.GetId())
+		return fmt.Errorf("the server returned no revision for %s", cs.GetUid())
+	}
+
+	env := names.EnvironmentOf(cs.GetResourceName())
+	if env == "" {
+		return fmt.Errorf("the server returned no environment for %s", cs.GetUid())
 	}
 
 	resp, err := runs.CreateRun(cmd.Context(), &runv1.CreateRunRequest{
-		EnvironmentId: cs.EnvironmentId,
+		Parent: env,
 		Run: &runv1.Run{
-			ChangeSetId: cs.Id,
-			Source:      &runv1.Run_RevisionId{RevisionId: rev.Id},
+			ChangeSetId: cs.GetUid(),
+			Source:      &runv1.Run_RevisionId{RevisionId: rev.GetUid()},
 		},
 	})
 	if err != nil {
@@ -152,7 +160,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 	r := resp.Run
 	p := output.NewPrinter(cmd, opts.OutputFormat)
 	progress := runcmd.NewProgress(p.Err(), false)
-	output.Writef(progress, "Planning %s revision %d in %s\n", cs.Id, rev.Number, r.Id)
+	output.Writef(progress, "Planning %s revision %d in %s\n", cs.GetUid(), rev.GetNumber(), r.GetUid())
 
 	if !po.noWait {
 		done, err := runcmd.Wait(cmd.Context(), runs, r, po.waitTimeout, true, progress)
@@ -165,7 +173,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 
 	progress.End()
 	// Under -o json|yaml the run is the whole answer; 'run diff' has the rest.
-	withDiff := r.GetStatus() == runv1.Run_STATUS_PLANNED && opts.OutputFormat.IsTable()
+	withDiff := r.GetStatus() == runv1.Run_PLANNED && opts.OutputFormat.IsTable()
 	if !withDiff {
 		if err := runcmd.Print(p, r, cs.GetTitle()); err != nil {
 			return err
@@ -174,7 +182,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 		return runcmd.Outcome(r)
 	}
 
-	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{RunId: r.GetId()})
+	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: runName(r) + "/planDiff"})
 	if err != nil {
 		return err
 	}

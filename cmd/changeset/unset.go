@@ -44,8 +44,8 @@ To clear a default instead, set the path to null.`,
 				}
 
 				es = append(es, &changesetv1.Edit{Edit: &changesetv1.Edit_UnsetValue{UnsetValue: &changesetv1.UnsetValue{
-					Component: comp,
-					Path:      pathSegments(path),
+					Component:    comp,
+					PathSegments: pathSegments(path),
 				}}})
 			}
 

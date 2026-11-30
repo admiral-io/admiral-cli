@@ -65,12 +65,12 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			resolvedAppID, err := resolve.Project(cmd.Context(), c.Project(), app)
+			project, err := resolve.Project(cmd.Context(), c.Project(), app)
 			if err != nil {
 				return err
 			}
 
-			e := &environmentv1.Environment{Name: name, Description: description, Labels: labels}
+			e := &environmentv1.Environment{Description: description, Labels: labels}
 			if _, err := target.apply(cmd.Context(), cmd, c.Agent(), e); err != nil {
 				return err
 			}
@@ -83,7 +83,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 				return err
 			}
 
-			req := &environmentv1.CreateEnvironmentRequest{ProjectId: resolvedAppID, Environment: e}
+			req := createRequest(project, name, e)
 
 			resp, err := c.Environment().CreateEnvironment(cmd.Context(), req)
 			if err != nil {
@@ -92,7 +92,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Environment, resp.Environment.Name, envTable.Render(p, resp.Environment))
+			return p.PrintOne(resp.Environment, resp.Environment.GetName(), envTable.Render(p, resp.Environment))
 		},
 	}
 
@@ -105,4 +105,11 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 	track.register(cmd)
 
 	return cmd
+}
+
+// createRequest creates e under project with the short name name.
+func createRequest(project, name string, e *environmentv1.Environment) *environmentv1.CreateEnvironmentRequest {
+	e.Name = name
+
+	return &environmentv1.CreateEnvironmentRequest{Parent: project, Environment: e}
 }

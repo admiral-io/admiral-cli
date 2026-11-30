@@ -314,7 +314,7 @@ func storeKey(t *testing.T) *client.Options {
 func TestStatus_VerifiesWithServer(t *testing.T) {
 	opts := storeKey(t)
 	name := "Martin"
-	stubVerify(t, &userv1.User{Id: "u-1", Email: "m@x", DisplayName: &name}, nil)
+	stubVerify(t, &userv1.User{Uid: "u-1", Email: "m@x", DisplayName: &name}, nil)
 
 	stdout, err := run(t, opts, "", "status")
 	require.NoError(t, err)
@@ -350,7 +350,7 @@ func TestStatus_ShowsExpiryAfterRefresh(t *testing.T) {
 		next := *stale
 		next.AccessToken, next.Expiry = "jwt-2", fresh
 
-		return &userv1.User{Id: "u-1"}, credentials.Save(opts.ConfigDir, &next)
+		return &userv1.User{Uid: "u-1"}, credentials.Save(opts.ConfigDir, &next)
 	}
 
 	t.Cleanup(func() { verifyIdentity = prev })

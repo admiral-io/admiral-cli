@@ -12,7 +12,6 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/output"
-	"go.admiral.io/cli/internal/resolve"
 	sourcev1 "go.admiral.io/sdk/proto/admiral/api/source/v1"
 )
 
@@ -21,7 +20,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 		locations   = map[string]*string{}
 		allows      []string
 		credential  string
-		integration string
+		connection  string
 		description string
 	)
 
@@ -33,7 +32,7 @@ func newCreateCmd(opts *client.Options) *cobra.Command {
 Exactly one of --helm, --oci, --terraform or --git says what the location
 is. --allows bounds what may come through it, repeatable; left off, it
 allows everything. A public upstream needs no credential; a private one
-takes --credential or --integration.
+takes --credential or --connection.
 
 A source that publishes when a GitHub repository is pushed is set up in the
 console, where the repository is picked from the installation's list.`,
@@ -55,8 +54,8 @@ console, where the repository is picked from the installation's list.`,
 				return err
 			}
 
-			if credential != "" && integration != "" {
-				return cmderr.Usage("a source takes --credential or --integration, not both")
+			if credential != "" && connection != "" {
+				return cmderr.Usage("a source takes --credential or --connection, not both")
 			}
 
 			if len(allows) == 0 {
@@ -71,29 +70,29 @@ console, where the repository is picked from the installation's list.`,
 
 			src := &sourcev1.Source{
 				Name: args[0], Description: description, Kind: kind, Location: location,
-				Trigger: sourcev1.Source_TRIGGER_REQUEST, Allows: allows,
+				Trigger: sourcev1.Source_REQUEST, Allows: allows,
 			}
 
 			switch {
 			case credential != "":
-				id, err := resolve.Credential(cmd.Context(), c.Credential(), credential)
+				uid, err := credentialUID(cmd.Context(), c.Credential(), credential)
 				if err != nil {
 					return err
 				}
 
-				src.Grant = &sourcev1.Source_CredentialId{CredentialId: id}
-			case integration != "":
-				src.Grant = &sourcev1.Source_IntegrationId{IntegrationId: integration}
+				src.Grant = &sourcev1.Source_CredentialId{CredentialId: uid}
+			case connection != "":
+				src.Grant = &sourcev1.Source_ConnectionId{ConnectionId: connection}
 			}
 
 			resp, err := c.Source().CreateSource(cmd.Context(), &sourcev1.CreateSourceRequest{Source: src})
 			if err != nil {
-				return createRefused(err, integration != "")
+				return createRefused(err, connection != "")
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Source, resp.Source.Name, sourceTable.Render(p, resp.Source))
+			return p.PrintOne(resp.Source, resp.GetSource().GetName(), sourceTable.Render(p, resp.Source))
 		},
 	}
 
@@ -106,7 +105,7 @@ console, where the repository is picked from the installation's list.`,
 	cmd.Flags().StringArrayVar(&allows, "allows", nil, "what may come through, exact or ending in *, optionally @RANGE (repeatable; default: everything)")
 	cmd.Flags().StringVar(&credential, "credential", "", "the credential that reaches a private upstream, by name or ID")
 	complete.Flag(cmd, "credential", complete.Credentials(opts))
-	cmd.Flags().StringVar(&integration, "integration", "", "the GitHub integration that reaches a repository, by ID")
+	cmd.Flags().StringVar(&connection, "connection", "", "the GitHub connection that reaches a repository, by ID")
 	cmd.Flags().StringVar(&description, "description", "", "source description")
 
 	return cmd
@@ -141,10 +140,10 @@ func locationOf(cmd *cobra.Command, locations map[string]*string) (sourcev1.Sour
 }
 
 // createRefused explains a refused create. The API answers a caller who may
-// not create sources with NotFound, so as not to confirm what exists. An
-// integration is passed by ID unchecked, so its NotFound is left alone.
-func createRefused(err error, namedIntegration bool) error {
-	if namedIntegration || status.Code(err) != codes.NotFound {
+// not create sources with NotFound, so as not to confirm what exists. A
+// connection is passed by ID unchecked, so its NotFound is left alone.
+func createRefused(err error, namedConnection bool) error {
+	if namedConnection || status.Code(err) != codes.NotFound {
 		return err
 	}
 

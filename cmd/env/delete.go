@@ -7,6 +7,7 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
@@ -52,22 +53,19 @@ func newDeleteCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			display := name
-			if app != "" {
-				display = app + "/" + name
-			}
-
-			envID, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, name)
+			envName, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, name)
 			if err != nil {
 				return err
 			}
+
+			display := names.EnvPath(envName)
 
 			if err := input.Confirm(cmd, yes, "Delete environment "+display); err != nil {
 				return err
 			}
 
 			if _, err := c.Environment().DeleteEnvironment(cmd.Context(), &environmentv1.DeleteEnvironmentRequest{
-				EnvironmentId: envID,
+				ResourceName: envName,
 			}); err != nil {
 				return err
 			}

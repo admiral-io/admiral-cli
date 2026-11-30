@@ -34,21 +34,19 @@ view and '-o json' for the raw record.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Project(cmd.Context(), c.Project(), args[0])
+			name, err := resolve.Project(cmd.Context(), c.Project(), args[0])
 			if err != nil {
 				return err
 			}
 
-			resp, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{
-				ProjectId: id,
-			})
+			resp, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Project, resp.Project.Name, projectTable.Render(p, resp.Project))
+			return p.PrintOne(resp.Project, resp.GetProject().GetName(), projectTable.Render(p, resp.Project))
 		},
 	}
 

@@ -33,7 +33,7 @@ such as argo-rollouts@>=2.39. Left off, it allows everything, and the
 output says so.
 
 A public upstream needs no credential. A private one takes --credential or
---integration, which needs permission to grant sources, held by
+--connection, which needs permission to grant sources, held by
 organization admins. Creating a source needs permission to create sources,
 also an admin's unless granted further.
 

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"go.admiral.io/cli/internal/cmderr"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
@@ -30,8 +31,8 @@ var (
 // happens to it without someone acting.
 func Settled(s runv1.Run_Status) bool {
 	switch s {
-	case runv1.Run_STATUS_PREPARING, runv1.Run_STATUS_QUEUED, runv1.Run_STATUS_PLANNING,
-		runv1.Run_STATUS_APPLYING, runv1.Run_STATUS_UNSPECIFIED:
+	case runv1.Run_PREPARING, runv1.Run_QUEUED, runv1.Run_PLANNING,
+		runv1.Run_APPLYING, runv1.Run_STATUS_UNSPECIFIED:
 		return false
 	}
 
@@ -41,7 +42,7 @@ func Settled(s runv1.Run_Status) bool {
 // settled is Settled, and for a planned run also that its plan is readable:
 // the status can turn planned a moment before the plan it names is recorded.
 func settled(r *runv1.Run) bool {
-	if r.GetStatus() == runv1.Run_STATUS_PLANNED && r.GetPlan().GetPlanDigest() == "" {
+	if r.GetStatus() == runv1.Run_PLANNED && r.GetPlan().GetPlanDigest() == "" {
 		return false
 	}
 
@@ -98,7 +99,7 @@ func (p *Progress) End() {
 // canceled context ends the wait, not the run.
 func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout time.Duration, stopUnenrolled bool, progress io.Writer) (*runv1.Run, error) {
 	if !Settled(cur.GetStatus()) {
-		output.Writef(progress, "Run %s is %s\n", cur.GetId(), progressStatus(cur))
+		output.Writef(progress, "Run %s is %s\n", cur.GetUid(), progressStatus(cur))
 	}
 
 	deadline := time.Now().Add(timeout)
@@ -122,7 +123,7 @@ func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout tim
 		case <-t.C:
 		}
 
-		resp, err := c.GetRun(ctx, &runv1.GetRunRequest{RunId: cur.GetId()})
+		resp, err := c.GetRun(ctx, &runv1.GetRunRequest{ResourceName: runName(cur)})
 		if err != nil {
 			if ctx.Err() != nil {
 				return cur, err
@@ -133,7 +134,7 @@ func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout tim
 
 		next := resp.GetRun()
 		if progressStatus(next) != progressStatus(cur) && !Settled(next.GetStatus()) {
-			output.Writef(progress, "Run %s is %s\n", next.GetId(), progressStatus(next))
+			output.Writef(progress, "Run %s is %s\n", next.GetUid(), progressStatus(next))
 		}
 
 		cur = next
@@ -150,15 +151,15 @@ func WaitError(err error, r *runv1.Run) error {
 	switch e := err.(type) {
 	case errWaitElapsed:
 		return &cmderr.Error{
-			Err:  fmt.Errorf("run %s is still %s; it continues on the server", e.last.GetId(), describeStatus(e.last)),
+			Err:  fmt.Errorf("run %s is still %s; it continues on the server", e.last.GetUid(), describeStatus(e.last)),
 			Code: cmderr.ExitTimeout,
-			Hint: "To wait again, run: admiral run describe " + r.GetId() + " --wait",
+			Hint: "To wait again, run: admiral run describe " + r.GetUid() + " --wait",
 		}
 	case errWaitBroken:
 		return &cmderr.Error{
-			Err:  fmt.Errorf("lost track of run %s while it was %s: %w", e.last.GetId(), describeStatus(e.last), e.err),
+			Err:  fmt.Errorf("lost track of run %s while it was %s: %w", e.last.GetUid(), describeStatus(e.last), e.err),
 			Code: cmderr.ExitError,
-			Hint: "The run continues on the server. To check on it, run: admiral run describe " + r.GetId() + " --wait",
+			Hint: "The run continues on the server. To check on it, run: admiral run describe " + r.GetUid() + " --wait",
 		}
 	case errNotEnrolled:
 		agent, key := "its agent", "admiral agent enrollment-key <agent>"
@@ -167,11 +168,11 @@ func WaitError(err error, r *runv1.Run) error {
 		}
 
 		return &cmderr.Error{
-			Err:  fmt.Errorf("run %s is queued: %s has never enrolled", r.GetId(), agent),
+			Err:  fmt.Errorf("run %s is queued: %s has never enrolled", r.GetUid(), agent),
 			Code: cmderr.ExitError,
 			Hint: "Install the agent with its enrollment key; the run starts once it enrolls.\n" +
 				"To issue a new key, run: " + key + "\n" +
-				"To follow the run, run: admiral run describe " + r.GetId() + " --wait",
+				"To follow the run, run: admiral run describe " + r.GetUid() + " --wait",
 		}
 	}
 
@@ -179,13 +180,13 @@ func WaitError(err error, r *runv1.Run) error {
 }
 
 func notEnrolled(r *runv1.Run) bool {
-	return r.GetStatus() == runv1.Run_STATUS_QUEUED && r.GetWaitReason() == agentv1.WaitReason_WAIT_REASON_AGENT_NOT_ENROLLED
+	return r.GetStatus() == runv1.Run_QUEUED && r.GetWaitReason() == agentv1.WaitReason_AGENT_NOT_ENROLLED
 }
 
 // notEnrolledAgent is the agent a not-enrolled run waits on, from its jobs.
 func notEnrolledAgent(r *runv1.Run) string {
 	for _, j := range append(r.GetPlan().GetJobs(), r.GetApply().GetJobs()...) {
-		if j.GetWaitReason() == agentv1.WaitReason_WAIT_REASON_AGENT_NOT_ENROLLED {
+		if j.GetWaitReason() == agentv1.WaitReason_AGENT_NOT_ENROLLED {
 			return j.GetAgentId()
 		}
 	}
@@ -197,34 +198,34 @@ func notEnrolledAgent(r *runv1.Run) string {
 // (--no-wait) is not a failure.
 func Outcome(r *runv1.Run) error {
 	switch r.GetStatus() {
-	case runv1.Run_STATUS_FAILED:
-		msg := r.GetApply().GetMessage()
+	case runv1.Run_FAILED:
+		msg := r.GetApply().GetStatusReason()
 		if r.GetApply() == nil {
-			msg = r.GetPlan().GetMessage()
+			msg = r.GetPlan().GetStatusReason()
 		}
 
-		return cmderr.Reported(fmt.Errorf("run %s failed: %s", r.GetId(), msg))
-	case runv1.Run_STATUS_PARTIAL:
+		return cmderr.Reported(fmt.Errorf("run %s failed: %s", r.GetUid(), msg))
+	case runv1.Run_PARTIAL:
 		return cmderr.Reported(&cmderr.Error{
-			Err:  fmt.Errorf("run %s applied partway; the environment is held", r.GetId()),
+			Err:  fmt.Errorf("run %s applied partway; the environment is held", r.GetUid()),
 			Code: cmderr.ExitError,
-			Hint: HoldHint(r.GetChangeSetId(), r.GetId()),
+			Hint: HoldHint(r.GetChangeSetId(), r.GetUid()),
 		})
-	case runv1.Run_STATUS_UNKNOWN:
+	case runv1.Run_UNKNOWN:
 		return cmderr.Reported(&cmderr.Error{
-			Err:  fmt.Errorf("run %s's apply never reported, so what it changed is unknown; the environment is held", r.GetId()),
+			Err:  fmt.Errorf("run %s's apply never reported, so what it changed is unknown; the environment is held", r.GetUid()),
 			Code: cmderr.ExitError,
-			Hint: UnknownHint(r.GetChangeSetId(), r.GetId()),
+			Hint: UnknownHint(r.GetChangeSetId(), r.GetUid()),
 		})
-	case runv1.Run_STATUS_UNHEALTHY:
+	case runv1.Run_UNHEALTHY:
 		return cmderr.Reported(&cmderr.Error{
 			Err: fmt.Errorf("run %s wrote everything, and %s did not become healthy; the environment is not held",
-				r.GetId(), strings.Join(unhealthy(r), ", ")),
+				r.GetUid(), strings.Join(unhealthy(r), ", ")),
 			Code: cmderr.ExitError,
 			Hint: UnhealthyHint(r),
 		})
-	case runv1.Run_STATUS_SUPERSEDED:
-		return cmderr.Reported(fmt.Errorf("run %s was superseded by a newer plan", r.GetId()))
+	case runv1.Run_SUPERSEDED:
+		return cmderr.Reported(fmt.Errorf("run %s was superseded by a newer plan", r.GetUid()))
 	}
 
 	return nil
@@ -235,7 +236,7 @@ func unhealthy(r *runv1.Run) []string {
 	var out []string
 
 	for _, c := range r.GetApply().GetComponents() {
-		if c.GetStatus() == runv1.ComponentApply_STATUS_UNHEALTHY {
+		if c.GetStatus() == runv1.ComponentApply_UNHEALTHY {
 			out = append(out, c.GetComponent())
 		}
 	}
@@ -247,7 +248,7 @@ func unhealthy(r *runv1.Run) []string {
 // a component unhealthy. Nothing is held, so the usual next step is a new
 // changeset with the fix; putting the component back is a revert of it alone.
 func UnhealthyHint(r *runv1.Run) string {
-	hint := "To see why, run: admiral run logs " + r.GetId() + "\n" +
+	hint := "To see why, run: admiral run logs " + r.GetUid() + "\n" +
 		"To fix it forward, put the fix in a new changeset"
 	if cs := r.GetChangeSetId(); cs != "" {
 		for _, c := range unhealthy(r) {
@@ -298,21 +299,21 @@ func acceptHint(runID string) string {
 
 // waitWords says why a queued run waits, for the progress line.
 var waitWords = map[agentv1.WaitReason]string{
-	agentv1.WaitReason_WAIT_REASON_NO_AGENT_ASSIGNED:     "waiting: the environment has no agent",
-	agentv1.WaitReason_WAIT_REASON_AGENT_NOT_GRANTED:     "waiting: the agent is not granted to this environment",
-	agentv1.WaitReason_WAIT_REASON_AGENT_OFFLINE:         "waiting: the agent is offline",
-	agentv1.WaitReason_WAIT_REASON_AGENT_AT_CAPACITY:     "waiting for the agent to finish other work",
-	agentv1.WaitReason_WAIT_REASON_AGENT_TOO_OLD:         "waiting: the agent is too old for this job",
-	agentv1.WaitReason_WAIT_REASON_ENVIRONMENT_BUSY:      "waiting: another apply holds the environment",
-	agentv1.WaitReason_WAIT_REASON_AGENT_NOT_ENROLLED:    "waiting: the agent has not enrolled",
-	agentv1.WaitReason_WAIT_REASON_ENGINE_MISSING:        "waiting: the agent does not have the Terraform or OpenTofu version this job needs",
-	agentv1.WaitReason_WAIT_REASON_COMPONENT_NOT_ALLOWED: "waiting: the agent no longer allows a component of this job",
+	agentv1.WaitReason_NO_AGENT_ASSIGNED:     "waiting: the environment has no agent",
+	agentv1.WaitReason_AGENT_NOT_GRANTED:     "waiting: the agent is not granted to this environment",
+	agentv1.WaitReason_AGENT_OFFLINE:         "waiting: the agent is offline",
+	agentv1.WaitReason_AGENT_AT_CAPACITY:     "waiting for the agent to finish other work",
+	agentv1.WaitReason_AGENT_TOO_OLD:         "waiting: the agent is too old for this job",
+	agentv1.WaitReason_ENVIRONMENT_BUSY:      "waiting: another apply holds the environment",
+	agentv1.WaitReason_AGENT_NOT_ENROLLED:    "waiting: the agent has not enrolled",
+	agentv1.WaitReason_ENGINE_MISSING:        "waiting: the agent does not have the Terraform or OpenTofu version this job needs",
+	agentv1.WaitReason_COMPONENT_NOT_ALLOWED: "waiting: the agent no longer allows a component of this job",
 }
 
 // progressStatus is the run's status as the progress line says it. A
 // reason that needs no one to act reads as waiting for an agent.
 func progressStatus(r *runv1.Run) string {
-	if r.GetStatus() != runv1.Run_STATUS_QUEUED {
+	if r.GetStatus() != runv1.Run_QUEUED {
 		return output.FormatEnumKebab(r.GetStatus())
 	}
 
@@ -325,7 +326,7 @@ func progressStatus(r *runv1.Run) string {
 
 func describeStatus(r *runv1.Run) string {
 	s := output.FormatEnumKebab(r.GetStatus())
-	if r.GetStatus() == runv1.Run_STATUS_QUEUED && r.GetWaitReason() != 0 {
+	if r.GetStatus() == runv1.Run_QUEUED && r.GetWaitReason() != 0 {
 		s += " (" + output.FormatEnumKebab(r.GetWaitReason()) + ")"
 	}
 
@@ -353,4 +354,14 @@ func Refusal(err error, verb, target string) error {
 	}
 
 	return err
+}
+
+// runName is r's name, or one built from its uid when the server left the
+// name out.
+func runName(r *runv1.Run) string {
+	if r.GetResourceName() != "" {
+		return r.GetResourceName()
+	}
+
+	return names.Run(r.GetUid())
 }

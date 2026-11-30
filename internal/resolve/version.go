@@ -15,7 +15,7 @@ func VersionTags(ctx context.Context, c registryv1.RegistryAPIClient, refs []*ch
 	tags := map[string][]string{}
 
 	for _, v := range refs {
-		if v == nil || v.ComponentId == "" || v.VersionId == "" || isTag(v.Reference) {
+		if v == nil || v.VersionId == "" || isTag(v.Reference) {
 			continue
 		}
 
@@ -23,7 +23,7 @@ func VersionTags(ctx context.Context, c registryv1.RegistryAPIClient, refs []*ch
 			continue
 		}
 
-		resp, err := c.GetVersion(ctx, &registryv1.GetVersionRequest{ComponentId: v.ComponentId, Reference: v.VersionId})
+		resp, err := c.GetVersion(ctx, &registryv1.GetVersionRequest{ResourceName: "components/-/versions/" + v.VersionId})
 		if err != nil {
 			continue
 		}

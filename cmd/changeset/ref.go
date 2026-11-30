@@ -10,16 +10,17 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/filter"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 )
 
-// changeSetRef is a changeset as typed: its ID, or project/environment for that
-// environment's one open changeset.
+// changeSetRef is a changeset as typed: its cs- uid or full name, or
+// project/environment for that environment's one open changeset.
 type changeSetRef struct {
-	id       string
+	id       string // the cs- uid or full name as typed
 	app, env string
 }
 
@@ -33,6 +34,14 @@ func (r changeSetRef) String() string {
 
 // parseChangeSet refuses a malformed argument before any sign-in or RPC.
 func parseChangeSet(s string) (changeSetRef, error) {
+	if strings.HasPrefix(s, "projects/") {
+		if !changeSetNamePattern.MatchString(s) {
+			return changeSetRef{}, cmderr.Usage("invalid changeset %q", s)
+		}
+
+		return changeSetRef{id: s}, nil
+	}
+
 	if app, env, isPath := strings.Cut(s, "/"); isPath {
 		if app == "" || env == "" || strings.Contains(env, "/") {
 			return changeSetRef{}, cmderr.Usage("invalid environment %q: expected project/environment", s)
@@ -49,29 +58,24 @@ func parseChangeSet(s string) (changeSetRef, error) {
 	return changeSetRef{id: s}, nil
 }
 
-// resolve returns the changeset's ID. An environment resolves only while
+// resolve returns the changeset's name. An environment resolves only while
 // it has exactly one open changeset: with several, picking one would
 // apply someone else's change, so the error lists them instead.
 func (r changeSetRef) resolve(ctx context.Context, c sdkclient.AdmiralClient) (string, error) {
 	if r.id != "" {
-		return r.id, nil
+		return names.ChangeSet(r.id), nil
 	}
 
-	envID, err := resolve.Environment(ctx, c.Environment(), c.Project(), r.app, r.env)
-	if err != nil {
-		return "", err
-	}
-
-	open, err := filter.Eq("status", changesetv1.ChangeSet_STATUS_OPEN.String())
+	env, err := resolve.Environment(ctx, c.Environment(), c.Project(), r.app, r.env)
 	if err != nil {
 		return "", err
 	}
 
 	// Two is enough to know it is ambiguous; the list shows a page of them.
 	resp, err := c.ChangeSet().ListChangeSets(ctx, &changesetv1.ListChangeSetsRequest{
-		EnvironmentId: envID,
-		Filter:        open,
-		PageSize:      20,
+		Parent:   env,
+		Filter:   filter.Enum("status", changesetv1.ChangeSet_OPEN.String()),
+		PageSize: 20,
 	})
 	if err != nil {
 		return "", err
@@ -82,7 +86,7 @@ func (r changeSetRef) resolve(ctx context.Context, c sdkclient.AdmiralClient) (s
 		return "", cmderr.WithHint(fmt.Errorf("%s has no open changeset", r),
 			"Start one: 'admiral changeset create "+r.String()+" --title \"…\"'.")
 	case 1:
-		return css[0].GetId(), nil
+		return css[0].GetResourceName(), nil
 	default:
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s has %d open changesets; name one:", r, len(css))
@@ -93,7 +97,7 @@ func (r changeSetRef) resolve(ctx context.Context, c sdkclient.AdmiralClient) (s
 		}
 
 		for _, cs := range css {
-			fmt.Fprintf(&b, "\n  %s  %q  by %s", cs.GetId(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()))
+			fmt.Fprintf(&b, "\n  %s  %q  by %s", cs.GetUid(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()))
 
 			if cs.GetBehind() {
 				b.WriteString("  (behind)")
@@ -105,7 +109,8 @@ func (r changeSetRef) resolve(ctx context.Context, c sdkclient.AdmiralClient) (s
 	}
 }
 
-// dial signs in and resolves ref. The caller closes the client.
+// dial signs in and resolves ref to the changeset's name. The caller
+// closes the client.
 func dial(cmd *cobra.Command, opts *client.Options, ref changeSetRef) (sdkclient.AdmiralClient, string, error) {
 	c, err := client.CreateClient(cmd.Context(), opts)
 	if err != nil {

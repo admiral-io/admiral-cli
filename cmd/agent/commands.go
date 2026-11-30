@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
@@ -16,6 +15,8 @@ import (
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
+	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
+	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 )
 
 func newListCmd(opts *client.Options) *cobra.Command {
@@ -69,12 +70,12 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
+			name, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
 			if err != nil {
 				return err
 			}
 
-			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{AgentId: id})
+			resp, err := c.Agent().GetAgent(cmd.Context(), &agentv1.GetAgentRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -105,15 +106,13 @@ signs in by its service account, not its name.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
+			current, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
 			if err != nil {
 				return err
 			}
 
-			resp, err := c.Agent().UpdateAgent(cmd.Context(), &agentv1.UpdateAgentRequest{
-				Agent:      &agentv1.Agent{Id: id, Name: name},
-				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
-			})
+			// A name is never updated in place; --name is a rename.
+			resp, err := c.Agent().RenameAgent(cmd.Context(), &agentv1.RenameAgentRequest{ResourceName: current, NewName: name})
 			if err != nil {
 				return err
 			}
@@ -130,8 +129,8 @@ signs in by its service account, not its name.`,
 }
 
 var agentKinds = map[string]agentv1.Agent_Kind{
-	"kubernetes": agentv1.Agent_KIND_KUBERNETES,
-	"infra":      agentv1.Agent_KIND_INFRA,
+	"kubernetes": agentv1.Agent_KUBERNETES,
+	"infra":      agentv1.Agent_INFRA,
 }
 
 func newCreateCmd(opts *client.Options) *cobra.Command {
@@ -210,14 +209,14 @@ func createAgent(cmd *cobra.Command, c sdkclient.AdmiralClient, format output.Fo
 // agentCharts are the charts each kind of agent installs from, named for
 // the agent's image. The OCI reference needs no helm repo add.
 var agentCharts = map[agentv1.Agent_Kind]string{
-	agentv1.Agent_KIND_KUBERNETES: "admiral-k8s-agent",
-	agentv1.Agent_KIND_INFRA:      "admiral-infra-agent",
+	agentv1.Agent_KUBERNETES: "admiral-k8s-agent",
+	agentv1.Agent_INFRA:      "admiral-infra-agent",
 }
 
 // writeEnrollment prints the agent's id, its key with the expiry the server
 // set, and the Helm install that enrolls it.
 func writeEnrollment(w io.Writer, a *agentv1.Agent, key *agentv1.EnrollmentKey) {
-	fmt.Fprintf(w, "\nAgent %s created.\n", a.GetId())
+	fmt.Fprintf(w, "\nAgent %s created.\n", a.GetUid())
 	fmt.Fprintf(w, "\nEnrollment key (single use, expires %s):\n%s\n",
 		output.FormatDescribeTime(key.GetExpiresAt()), key.GetSecret())
 
@@ -260,12 +259,12 @@ has it assigned: remove the assignment first.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
+			agent, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
 			if err != nil {
 				return err
 			}
 
-			if _, err := c.Agent().DeleteAgent(cmd.Context(), &agentv1.DeleteAgentRequest{AgentId: id}); err != nil {
+			if _, err := c.Agent().DeleteAgent(cmd.Context(), &agentv1.DeleteAgentRequest{ResourceName: agent}); err != nil {
 				return err
 			}
 
@@ -291,12 +290,12 @@ account, say). It replaces any key issued before.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
+			agent, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
 			if err != nil {
 				return err
 			}
 
-			resp, err := c.Agent().CreateEnrollmentKey(cmd.Context(), &agentv1.CreateEnrollmentKeyRequest{AgentId: id})
+			resp, err := c.Agent().CreateEnrollmentKey(cmd.Context(), &agentv1.CreateEnrollmentKeyRequest{ResourceName: agent})
 			if err != nil {
 				return err
 			}
@@ -332,7 +331,7 @@ it. The target is org, a project (project:NAME), one environment
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
+			agent, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
 			if err != nil {
 				return err
 			}
@@ -342,7 +341,7 @@ it. The target is org, a project (project:NAME), one environment
 				return err
 			}
 
-			if _, err := c.Agent().GrantAgentUse(cmd.Context(), &agentv1.GrantAgentUseRequest{AgentId: id, Grant: g}); err != nil {
+			if _, err := c.Agent().GrantAgentUse(cmd.Context(), &agentv1.GrantAgentUseRequest{ResourceName: agent, Grant: g}); err != nil {
 				return err
 			}
 
@@ -369,7 +368,7 @@ again or they change it.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
+			agent, err := resolve.Agent(cmd.Context(), c.Agent(), args[0])
 			if err != nil {
 				return err
 			}
@@ -379,7 +378,7 @@ again or they change it.`,
 				return err
 			}
 
-			if _, err := c.Agent().RevokeAgentUse(cmd.Context(), &agentv1.RevokeAgentUseRequest{AgentId: id, Grant: g}); err != nil {
+			if _, err := c.Agent().RevokeAgentUse(cmd.Context(), &agentv1.RevokeAgentUseRequest{ResourceName: agent, Grant: g}); err != nil {
 				return err
 			}
 
@@ -401,24 +400,34 @@ func parseGrant(cmd *cobra.Command, c sdkclient.AdmiralClient, target string) (*
 	case "org":
 		g.Target = &agentv1.AgentGrant_Organization_{Organization: &agentv1.AgentGrant_Organization{}}
 	case "project":
-		id, err := resolve.Project(ctx, c.Project(), ref)
+		name, err := resolve.Project(ctx, c.Project(), ref)
 		if err != nil {
 			return nil, err
 		}
 
-		g.Target = &agentv1.AgentGrant_ProjectId{ProjectId: id}
+		resp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ResourceName: name})
+		if err != nil {
+			return nil, err
+		}
+
+		g.Target = &agentv1.AgentGrant_ProjectId{ProjectId: resp.GetProject().GetUid()}
 	case "env":
 		app, env, err := flags.EnvTarget(cmd, "", ref)
 		if err != nil {
 			return nil, err
 		}
 
-		id, err := resolve.Environment(ctx, c.Environment(), c.Project(), app, env)
+		name, err := resolve.Environment(ctx, c.Environment(), c.Project(), app, env)
 		if err != nil {
 			return nil, err
 		}
 
-		g.Target = &agentv1.AgentGrant_EnvironmentId{EnvironmentId: id}
+		resp, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{ResourceName: name})
+		if err != nil {
+			return nil, err
+		}
+
+		g.Target = &agentv1.AgentGrant_EnvironmentId{EnvironmentId: resp.GetEnvironment().GetUid()}
 	case "group":
 		g.Target = &agentv1.AgentGrant_GroupId{GroupId: ref}
 	default:

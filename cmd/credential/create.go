@@ -94,7 +94,7 @@ func newCreateTypeCmd(opts *client.Options, typ string) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Credential, resp.Credential.Name, credentialTable.Render(p, resp.Credential))
+			return p.PrintOne(resp.Credential, resp.GetCredential().GetName(), credentialTable.Render(p, resp.Credential))
 		},
 	}
 

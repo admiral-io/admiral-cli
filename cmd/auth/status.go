@@ -121,7 +121,7 @@ it, so a script can gate on it.`,
 				switch {
 				case err == nil:
 					st.Verified = true
-					st.User = &identity{Email: user.GetEmail(), DisplayName: user.GetDisplayName(), ID: user.GetId()}
+					st.User = &identity{Email: user.GetEmail(), DisplayName: user.GetDisplayName(), ID: user.GetUid()}
 					// Verifying may have refreshed the session, which moves
 					// the expiry localStatus read before it.
 					st.reloadExpiry(opts)

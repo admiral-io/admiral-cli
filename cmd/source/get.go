@@ -34,7 +34,7 @@ func newGetCmd(opts *client.Options) *cobra.Command {
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(src, src.Name, sourceTable.Render(p, src))
+			return p.PrintOne(src, src.GetName(), sourceTable.Render(p, src))
 		},
 	}
 

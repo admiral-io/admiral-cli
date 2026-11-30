@@ -65,13 +65,13 @@ rotate'; the type cannot change.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			id, err := resolve.Credential(cmd.Context(), c.Credential(), args[0])
+			name, err := resolve.Credential(cmd.Context(), c.Credential(), args[0])
 			if err != nil {
 				return err
 			}
 
 			// Read-modify-write so untouched fields keep their values.
-			current, err := c.Credential().GetCredential(cmd.Context(), &credentialv1.GetCredentialRequest{CredentialId: id})
+			current, err := c.Credential().GetCredential(cmd.Context(), &credentialv1.GetCredentialRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
@@ -109,7 +109,7 @@ rotate'; the type cannot change.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Credential, resp.Credential.Name, credentialTable.Render(p, resp.Credential))
+			return p.PrintOne(resp.Credential, resp.GetCredential().GetName(), credentialTable.Render(p, resp.Credential))
 		},
 	}
 

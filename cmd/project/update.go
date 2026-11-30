@@ -43,10 +43,6 @@ pass are changed.`,
 		ValidArgsFunction: complete.First(complete.Projects(opts)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var paths []string
-			if cmd.Flags().Changed("name") {
-				paths = append(paths, "name")
-			}
-
 			if cmd.Flags().Changed("label") {
 				paths = append(paths, "labels")
 			}
@@ -55,7 +51,8 @@ pass are changed.`,
 				paths = append(paths, "description")
 			}
 
-			if len(paths) == 0 {
+			rename := cmd.Flags().Changed("name")
+			if len(paths) == 0 && !rename {
 				return cmderr.Usage("at least one of --name, --label, or --description must be specified")
 			}
 
@@ -65,24 +62,18 @@ pass are changed.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			id, err := resolve.Project(cmd.Context(), c.Project(), args[0])
+			name, err := resolve.Project(cmd.Context(), c.Project(), args[0])
 			if err != nil {
 				return err
 			}
 
 			// Read-modify-write so untouched fields keep their values.
-			current, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{
-				ProjectId: id,
-			})
+			current, err := c.Project().GetProject(cmd.Context(), &projectv1.GetProjectRequest{ResourceName: name})
 			if err != nil {
 				return err
 			}
 
-			project := current.Project
-
-			if cmd.Flags().Changed("name") {
-				project.Name = newName
-			}
+			project := current.GetProject()
 
 			if cmd.Flags().Changed("label") {
 				labels, err := flags.ApplyLabelPatch(project.Labels, labelStrs)
@@ -97,17 +88,31 @@ pass are changed.`,
 				project.Description = description
 			}
 
-			resp, err := c.Project().UpdateProject(cmd.Context(), &projectv1.UpdateProjectRequest{
-				Project:    project,
-				UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
-			})
-			if err != nil {
-				return err
+			if len(paths) > 0 {
+				resp, err := c.Project().UpdateProject(cmd.Context(), &projectv1.UpdateProjectRequest{
+					Project:    project,
+					UpdateMask: &fieldmaskpb.FieldMask{Paths: paths},
+				})
+				if err != nil {
+					return err
+				}
+
+				project = resp.GetProject()
+			}
+
+			// A name is never updated in place; --name is a rename.
+			if rename {
+				resp, err := c.Project().RenameProject(cmd.Context(), renameRequest(project, newName))
+				if err != nil {
+					return err
+				}
+
+				project = resp.GetProject()
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.Project, resp.Project.Name, projectTable.Render(p, resp.Project))
+			return p.PrintOne(project, project.GetName(), projectTable.Render(p, project))
 		},
 	}
 
@@ -116,4 +121,10 @@ pass are changed.`,
 	cmd.Flags().StringVar(&description, "description", "", "new description")
 
 	return cmd
+}
+
+// renameRequest renames project to the name newName, guarded by the etag
+// it was read with.
+func renameRequest(project *projectv1.Project, newName string) *projectv1.RenameProjectRequest {
+	return &projectv1.RenameProjectRequest{ResourceName: project.GetResourceName(), NewName: newName, Etag: project.GetEtag()}
 }

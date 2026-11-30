@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.admiral.io/cli/internal/client"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
@@ -61,32 +62,32 @@ func ComponentsOf(opts *client.Options, dotted bool) Func {
 
 func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref string) ([]Candidate, error) {
 	var (
-		envID string
+		env   string
 		added []string
 	)
 
-	if app, env, isPath := strings.Cut(ref, "/"); isPath {
-		id, err := resolve.Environment(ctx, c.Environment(), c.Project(), app, env)
+	if project, envName, isPath := strings.Cut(ref, "/"); isPath && !strings.HasPrefix(ref, "projects/") {
+		name, err := resolve.Environment(ctx, c.Environment(), c.Project(), project, envName)
 		if err != nil {
 			return nil, err
 		}
 
-		envID = id
+		env = name
 	} else {
-		resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ChangeSetId: ref})
+		resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(ref)})
 		if err != nil {
 			return nil, err
 		}
 
-		envID = resp.GetChangeSet().GetEnvironmentId()
+		env = names.EnvironmentOf(resp.GetChangeSet().GetResourceName())
 		for _, e := range resp.GetHead().GetEntries() {
 			added = append(added, e.GetComponent())
 		}
 	}
 
 	resp, err := c.Environment().ListEnvironmentComponents(ctx, &environmentv1.ListEnvironmentComponentsRequest{
-		EnvironmentId: &envID,
-		PageSize:      pageSize,
+		Parent:   env,
+		PageSize: pageSize,
 	})
 	if err != nil {
 		return nil, err
@@ -97,9 +98,9 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 	var out []Candidate
 
 	for _, comp := range resp.GetComponents() {
-		if !seen[comp.GetName()] {
-			seen[comp.GetName()] = true
-			out = append(out, Candidate{Name: comp.GetName()})
+		if name := comp.GetName(); !seen[name] {
+			seen[name] = true
+			out = append(out, Candidate{Name: name})
 		}
 	}
 
@@ -113,9 +114,9 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 	return out, nil
 }
 
-// Scopes offers what an agent may be granted to: "org", or "app:", "env:"
-// and "group:" with no trailing space, then project names after
-// "app:" and project/environment paths after "env:", completed segment by segment as
+// Scopes offers what an agent may be granted to: "org", or "project:",
+// "env:" and "group:" with no trailing space, then project names after
+// "project:" and project/environment paths after "env:", completed segment by segment as
 // Envs does.
 func Scopes(opts *client.Options) Func {
 	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -123,7 +124,7 @@ func Scopes(opts *client.Options) Func {
 		if !hasKind {
 			var out []string
 
-			for _, s := range []string{"org", "app:", "env:", "group:"} {
+			for _, s := range []string{"org", "project:", "env:", "group:"} {
 				if strings.HasPrefix(s, toComplete) {
 					out = append(out, s)
 				}

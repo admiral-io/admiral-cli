@@ -12,8 +12,10 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
+	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
@@ -22,12 +24,14 @@ import (
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
+// runID checks s is a run uid or a run's full name and returns the uid,
+// the form messages show.
 func runID(s string) (string, error) {
-	if !resolve.IsID("run", s) {
+	if !resolve.IsID("run", names.Last(s)) || (strings.Contains(s, "/") && names.Segment(s, "runs") == "") {
 		return "", cmderr.Usage("%q is not a run ID (run-xxxxxxxxxxxx)", s)
 	}
 
-	return s, nil
+	return names.Last(s), nil
 }
 
 // waitOptions are --wait and --wait-timeout on a verb that can wait for the
@@ -85,7 +89,7 @@ func ChangeSetTitles(ctx context.Context, c changesetv1.ChangeSetAPIClient, ids 
 			continue
 		}
 
-		resp, err := c.GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ChangeSetId: id})
+		resp, err := c.GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(id)})
 		if err != nil {
 			continue
 		}
@@ -97,7 +101,7 @@ func ChangeSetTitles(ctx context.Context, c changesetv1.ChangeSetAPIClient, ids 
 }
 
 func getRun(ctx context.Context, c runv1.RunAPIClient, id string) (*runv1.Run, error) {
-	resp, err := c.GetRun(ctx, &runv1.GetRunRequest{RunId: id})
+	resp, err := c.GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(id)})
 	return resp.GetRun(), err
 }
 
@@ -128,30 +132,24 @@ or every run you can see.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			var filters []string
+			parent := names.AnyEnvironment
 
 			if env != "" {
-				app, name, err := flags.EnvTarget(cmd, "", env)
+				project, envName, err := flags.EnvTarget(cmd, "", env)
 				if err != nil {
 					return err
 				}
 
-				id, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, name)
-				if err != nil {
+				if parent, err = resolve.Environment(cmd.Context(), c.Environment(), c.Project(), project, envName); err != nil {
 					return err
 				}
-
-				filters = append(filters, fmt.Sprintf("field['environment_id'] = '%s'", id))
-			}
-
-			if changeSet != "" {
-				filters = append(filters, fmt.Sprintf("field['change_set_id'] = '%s'", changeSet))
 			}
 
 			runs, next, err := flags.Pages(paging, func(token string) ([]*runv1.Run, string, error) {
-				resp, err := c.Run().ListRuns(cmd.Context(), &runv1.ListRunsRequest{
-					Filter: strings.Join(filters, " AND "), PageSize: paging.PageSize, PageToken: token,
-				})
+				req := listRequest(parent, changeSet)
+				req.PageSize, req.PageToken = paging.PageSize, token
+
+				resp, err := c.Run().ListRuns(cmd.Context(), req)
 				if err != nil {
 					return nil, "", err
 				}
@@ -166,7 +164,7 @@ or every run you can see.`,
 
 			return p.PrintList(output.List{
 				Kind: "runs", Items: output.Messages(runs), NextPageToken: next,
-				Name: func(i int) string { return runs[i].GetId() },
+				Name: func(i int) string { return runs[i].GetUid() },
 			}, runTable.Render(p, runs...))
 		},
 	}
@@ -174,6 +172,17 @@ or every run you can see.`,
 	flags.Paging(cmd, &paging)
 
 	return cmd
+}
+
+// listRequest lists the runs under parent, an environment or the `-`
+// wildcard, narrowed to one changeset (a cs- uid or its name) when given.
+func listRequest(parent, changeSet string) *runv1.ListRunsRequest {
+	req := &runv1.ListRunsRequest{Parent: parent}
+	if changeSet != "" {
+		req.Filter = filter.Eq("change_set_id", names.Last(changeSet))
+	}
+
+	return req
 }
 
 func newGetCmd(opts *client.Options) *cobra.Command {
@@ -202,7 +211,7 @@ and apply, and '-o json' for the raw record.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(r, r.GetId(), runTable.Render(p, r))
+			return p.PrintOne(r, r.GetUid(), runTable.Render(p, r))
 		},
 	}
 
@@ -274,7 +283,7 @@ so a newer plan of the same run is not approved by it.`,
 			}
 
 			if _, err := c.Run().ApproveRun(cmd.Context(), &runv1.ApproveRunRequest{
-				RunId: id, PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
+				ResourceName: runName(r), PlanDigest: r.GetPlan().GetPlanDigest(), Reason: reason,
 			}); err != nil {
 				return Refusal(err, "admiral run", id)
 			}
@@ -316,7 +325,7 @@ failed or applied partway.`,
 				return err
 			}
 
-			resp, err := c.Run().ApplyRun(cmd.Context(), &runv1.ApplyRunRequest{RunId: id, PlanDigest: r.GetPlan().GetPlanDigest()})
+			resp, err := c.Run().ApplyRun(cmd.Context(), &runv1.ApplyRunRequest{ResourceName: runName(r), PlanDigest: r.GetPlan().GetPlanDigest()})
 			if err != nil {
 				return Refusal(err, "admiral run", id)
 			}
@@ -369,7 +378,7 @@ The command asks first; --yes skips the question.`,
 				return err
 			}
 
-			resp, err := c.Run().AcceptRun(cmd.Context(), &runv1.AcceptRunRequest{RunId: id, Reason: reason})
+			resp, err := c.Run().AcceptRun(cmd.Context(), &runv1.AcceptRunRequest{ResourceName: names.Run(id), Reason: reason})
 			if err != nil {
 				return err
 			}
@@ -401,7 +410,7 @@ func newCancelCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			if _, err := c.Run().CancelRun(cmd.Context(), &runv1.CancelRunRequest{RunId: id}); err != nil {
+			if _, err := c.Run().CancelRun(cmd.Context(), &runv1.CancelRunRequest{ResourceName: names.Run(id)}); err != nil {
 				return err
 			}
 
@@ -442,7 +451,7 @@ the plan leaves alone are not in it.`,
 			}
 			defer c.Close() //nolint:errcheck // best-effort cleanup
 
-			resp, err := c.Run().GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{RunId: id})
+			resp, err := c.Run().GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: names.Run(id) + "/planDiff"})
 			if err != nil {
 				return err
 			}
@@ -502,7 +511,7 @@ With --follow, keep printing until every job has ended.`,
 			for _, j := range jobs {
 				output.Writef(cmd.OutOrStdout(), "==> job %s (%s)\n", j.GetJobId(), strings.Join(j.GetComponents(), ", "))
 
-				if err := streamLog(cmd.Context(), c.Job(), j.GetJobId(), follow, cmd.OutOrStdout()); err != nil {
+				if err := streamLog(cmd.Context(), c.Job(), runName(r)+"/jobs/"+j.GetJobId(), follow, cmd.OutOrStdout()); err != nil {
 					return err
 				}
 			}
@@ -515,10 +524,10 @@ With --follow, keep printing until every job has ended.`,
 	return cmd
 }
 
-func streamLog(ctx context.Context, c agentv1.JobAPIClient, jobID string, follow bool, w io.Writer) error {
+func streamLog(ctx context.Context, c agentv1.JobAPIClient, job string, follow bool, w io.Writer) error {
 	var offset int64
 	for {
-		resp, err := c.GetJobLog(ctx, &agentv1.GetJobLogRequest{JobId: jobID, Offset: offset})
+		resp, err := c.GetJobLog(ctx, &agentv1.GetJobLogRequest{ResourceName: job, Offset: offset})
 		if err != nil {
 			return err
 		}

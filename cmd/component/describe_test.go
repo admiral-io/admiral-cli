@@ -13,13 +13,13 @@ import (
 )
 
 func imported(id, ref string) *registryv1.Version {
-	return &registryv1.Version{Id: id, Digest: "sha256:" + id + "000000000000", Provenance: &registryv1.Provenance{Kind: registryv1.Provenance_KIND_IMPORT, Ref: ref}}
+	return &registryv1.Version{Uid: id, Digest: "sha256:" + id + "000000000000", Provenance: &registryv1.Provenance{Kind: registryv1.Provenance_IMPORT, Ref: ref}}
 }
 
 func listed(names ...string) []*sourcev1.SourceVersion {
 	out := make([]*sourcev1.SourceVersion, 0, len(names))
 	for _, n := range names {
-		out = append(out, &sourcev1.SourceVersion{Name: n, Kind: sourcev1.SourceVersion_KIND_VERSION})
+		out = append(out, &sourcev1.SourceVersion{Name: n, Kind: sourcev1.SourceVersion_VERSION})
 	}
 
 	return out
@@ -29,7 +29,7 @@ func listed(names ...string) []*sourcev1.SourceVersion {
 // latest picks one: branches, pre-releases and names that are not semver
 // never count, and the upstream's own spelling is kept.
 func TestNewerUpstream(t *testing.T) {
-	branch := &sourcev1.SourceVersion{Name: "main", Kind: sourcev1.SourceVersion_KIND_BRANCH}
+	branch := &sourcev1.SourceVersion{Name: "main", Kind: sourcev1.SourceVersion_BRANCH}
 
 	testCases := []struct {
 		name     string
@@ -77,7 +77,7 @@ func TestNewerUpstream(t *testing.T) {
 
 func TestVersionName(t *testing.T) {
 	assert.Equal(t, "2.39.4", versionName(imported("a", "2.39.4")), "an import is named as the upstream spelled it")
-	assert.Equal(t, "v1,latest", versionName(&registryv1.Version{Tags: []string{"v1", "latest"}, Provenance: &registryv1.Provenance{Kind: registryv1.Provenance_KIND_PUSH, Ref: "main"}}), "a push is named by its tags, not its branch")
+	assert.Equal(t, "v1,latest", versionName(&registryv1.Version{Tags: []string{"v1", "latest"}, Provenance: &registryv1.Provenance{Kind: registryv1.Provenance_PUSH, Ref: "main"}}), "a push is named by its tags, not its branch")
 	assert.Equal(t, "3f9a1c0d2e4b", versionName(&registryv1.Version{Digest: "sha256:3f9a1c0d2e4b5566"}))
 }
 
@@ -91,9 +91,9 @@ func render(t *testing.T, comp *registryv1.Component, sec componentSections) str
 }
 
 func TestDescribeComponent(t *testing.T) {
-	comp := &registryv1.Component{Id: "cmp-1", Name: "argo-rollouts", Origin: sourceOrigin("src-1", "argo-rollouts")}
+	comp := &registryv1.Component{Uid: "cmp-1", ResourceName: "components/argo-rollouts", Name: "argo-rollouts", Origin: sourceOrigin("src-1", "argo-rollouts")}
 	sec := componentSections{
-		source:   &sourcev1.Source{Id: "src-1", Name: "argo-helm"},
+		source:   &sourcev1.Source{Uid: "src-1", ResourceName: "sources/argo-helm", Name: "argo-helm"},
 		versions: []*registryv1.Version{imported("ver-2", "2.39.4"), imported("ver-1", "2.39.2")},
 		runs:     map[string][]string{"ver-2": {"shop/prod", "shop/staging"}, "ver-1": {"shop/dev"}},
 		upstream: listed("2.40.1", "2.40.0", "2.39.4"),
@@ -120,8 +120,8 @@ func TestDescribeComponent(t *testing.T) {
 	})
 
 	t.Run("a component published by hand has no upstream section", func(t *testing.T) {
-		hand := &registryv1.Component{Id: "cmp-2", Name: "cloud-sql", Origin: publishedOrigin}
-		out := render(t, hand, componentSections{versions: []*registryv1.Version{{Id: "ver-9", Tags: []string{"v1.2.0"}, Digest: "sha256:ab"}}})
+		hand := &registryv1.Component{Uid: "cmp-2", ResourceName: "components/cloud-sql", Name: "cloud-sql", Origin: publishedOrigin}
+		out := render(t, hand, componentSections{versions: []*registryv1.Version{{Uid: "ver-9", Tags: []string{"v1.2.0"}, Digest: "sha256:ab"}}})
 		assert.Contains(t, out, "published")
 		assert.NotContains(t, out, "Newer")
 		assert.Contains(t, out, "v1.2.0")

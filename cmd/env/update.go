@@ -72,9 +72,8 @@ one that is dropped stops serving the environment.`,
 			}
 
 			var paths []string
-			if cmd.Flags().Changed("name") {
-				paths = append(paths, "name")
-			}
+
+			rename := cmd.Flags().Changed("name")
 
 			if cmd.Flags().Changed("description") {
 				paths = append(paths, "description")
@@ -89,7 +88,7 @@ one that is dropped stops serving the environment.`,
 			}
 
 			targetChanged := cmd.Flags().Changed("agent") || cmd.Flags().Changed("namespace") || cmd.Flags().Changed("approvals")
-			if len(paths) == 0 && !targetChanged && !infra.changed(cmd) && !track.changed(cmd) {
+			if len(paths) == 0 && !rename && !targetChanged && !infra.changed(cmd) && !track.changed(cmd) {
 				return cmderr.Usage("at least one of --name, --description, --label, --agent, --namespace, --approvals, --engine, --backend, --track or --after-merge must be specified")
 			}
 
@@ -99,23 +98,19 @@ one that is dropped stops serving the environment.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			envID, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, name)
+			envName, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, name)
 			if err != nil {
 				return err
 			}
 
 			// Read-modify-write so untouched fields keep their values.
-			current, err := c.Environment().GetEnvironment(cmd.Context(), &environmentv1.GetEnvironmentRequest{EnvironmentId: envID})
+			current, err := c.Environment().GetEnvironment(cmd.Context(), &environmentv1.GetEnvironmentRequest{ResourceName: envName})
 			if err != nil {
 				return err
 			}
 
 			e := current.Environment
 			before := proto.CloneOf(e)
-
-			if cmd.Flags().Changed("name") {
-				e.Name = newName
-			}
 
 			if cmd.Flags().Changed("description") {
 				e.Description = description
@@ -151,25 +146,39 @@ one that is dropped stops serving the environment.`,
 
 			paths = append(paths, trackPaths...)
 
-			resp, err := c.Environment().UpdateEnvironment(cmd.Context(), &environmentv1.UpdateEnvironmentRequest{
-				Environment: e,
-				UpdateMask:  &fieldmaskpb.FieldMask{Paths: paths},
-			})
-			if err != nil {
-				return err
+			if len(paths) > 0 {
+				resp, err := c.Environment().UpdateEnvironment(cmd.Context(), &environmentv1.UpdateEnvironmentRequest{
+					Environment: e,
+					UpdateMask:  &fieldmaskpb.FieldMask{Paths: paths},
+				})
+				if err != nil {
+					return err
+				}
+
+				e = resp.GetEnvironment()
+			}
+
+			// A name is never updated in place; --name is a rename.
+			if rename {
+				resp, err := c.Environment().RenameEnvironment(cmd.Context(), renameRequest(e, newName))
+				if err != nil {
+					return err
+				}
+
+				e = resp.GetEnvironment()
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
-			for _, line := range settingChanges(before, resp.Environment) {
+			for _, line := range settingChanges(before, e) {
 				output.Writef(p.Err(), "%s\n", line)
 			}
 
-			return p.PrintOne(resp.Environment, resp.Environment.Name, envTable.Render(p, resp.Environment))
+			return p.PrintOne(e, e.GetName(), envTable.Render(p, e))
 		},
 	}
 
 	flags.Project(cmd, &appName, opts)
-	cmd.Flags().StringVar(&newName, "name", "", "new name")
+	cmd.Flags().StringVar(&newName, "name", "", "rename the environment to this name")
 	cmd.Flags().StringVar(&description, "description", "", "new description")
 	flags.Label(cmd, &labelStrs, "patch labels: key=value to set, key- to remove (repeatable)")
 	target.register(cmd, "agent to deploy through, by name or agt- id (repeatable; replaces the list)",
@@ -200,6 +209,12 @@ func settingChanges(before, after *environmentv1.Environment) []string {
 	change("tracking", trackingName(before.GetTracking()), trackingName(after.GetTracking()))
 
 	return out
+}
+
+// renameRequest renames e to the name newName, guarded by the etag it was
+// read with.
+func renameRequest(e *environmentv1.Environment, newName string) *environmentv1.RenameEnvironmentRequest {
+	return &environmentv1.RenameEnvironmentRequest{ResourceName: e.GetResourceName(), NewName: newName, Etag: e.GetEtag()}
 }
 
 func orNone(s string) string {

@@ -43,9 +43,12 @@ stdout. The secret is shown this once.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			resp, err := c.ApiKey().CreateApiKey(cmd.Context(), &apikeyv1.CreateApiKeyRequest{
-				ApiKey: &apikeyv1.ApiKey{Name: args[0], Scopes: list},
-			})
+			parent, err := ownKeys(cmd.Context(), c)
+			if err != nil {
+				return err
+			}
+
+			resp, err := c.ApiKey().CreateApiKey(cmd.Context(), createRequest(parent, args[0], list))
 			if err != nil {
 				return err
 			}
@@ -62,4 +65,8 @@ stdout. The secret is shown this once.`,
 	})
 
 	return cmd
+}
+
+func createRequest(parent, key string, scopes []string) *apikeyv1.CreateApiKeyRequest {
+	return &apikeyv1.CreateApiKeyRequest{Parent: parent, ApiKey: &apikeyv1.ApiKey{Name: key, Scopes: scopes}}
 }

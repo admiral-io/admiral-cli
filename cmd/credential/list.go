@@ -29,16 +29,9 @@ func newListCmd(opts *client.Options) *cobra.Command {
   admiral credential list -o name`,
 		Args: flags.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			byLabel, err := flags.LabelFilter(labelStrs)
+			f, err := listFilter(labelStrs, typ)
 			if err != nil {
 				return err
-			}
-
-			var byType string
-			if typ != "" {
-				if byType, err = filter.Eq("type", typeEnum[typ].String()); err != nil {
-					return err
-				}
 			}
 
 			c, err := client.CreateClient(cmd.Context(), opts)
@@ -49,7 +42,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 
 			creds, next, err := flags.Pages(paging, func(token string) ([]*credentialv1.Credential, string, error) {
 				resp, err := c.Credential().ListCredentials(cmd.Context(), &credentialv1.ListCredentialsRequest{
-					Filter:    filter.And(byLabel, byType),
+					Filter:    f,
 					PageSize:  paging.PageSize,
 					PageToken: token,
 				})
@@ -68,7 +61,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			return p.PrintList(output.List{
 				Kind:          "credentials",
 				Items:         output.Messages(creds),
-				Name:          func(i int) string { return creds[i].Name },
+				Name:          func(i int) string { return creds[i].GetName() },
 				NextPageToken: next,
 			}, credentialTable.Render(p, creds...))
 		},
@@ -79,4 +72,20 @@ func newListCmd(opts *client.Options) *cobra.Command {
 	flags.Enum(cmd, &typ, "type", "", "only credentials of this type", typeNames...)
 
 	return cmd
+}
+
+// listFilter is the AIP-160 filter for --label and --type: type takes the
+// unprefixed enum value, as type = SSH_KEY.
+func listFilter(labels []string, typ string) (string, error) {
+	byLabel, err := flags.LabelFilter(labels)
+	if err != nil {
+		return "", err
+	}
+
+	var byType string
+	if typ != "" {
+		byType = filter.Enum("type", typeEnum[typ].String())
+	}
+
+	return filter.And(byLabel, byType), nil
 }

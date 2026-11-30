@@ -2,6 +2,7 @@ package complete
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -21,27 +22,33 @@ type changeSetClient struct {
 	changesetv1.ChangeSetAPIClient
 }
 
-func (m *changeSetClient) GetChangeSet(_ context.Context, _ *changesetv1.GetChangeSetRequest, _ ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
+func (m *changeSetClient) GetChangeSet(_ context.Context, req *changesetv1.GetChangeSetRequest, _ ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
+	if req.GetResourceName() != "projects/-/environments/-/changesets/cs-000000000001" {
+		return nil, errors.New("not found")
+	}
+
 	return &changesetv1.GetChangeSetResponse{
-		ChangeSet: &changesetv1.ChangeSet{Id: "cs-000000000001", EnvironmentId: "env-1"},
+		ChangeSet: &changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/cs-000000000001", Uid: "cs-000000000001"},
 		Head:      &changesetv1.Revision{Entries: []*changesetv1.Entry{{Component: "worker"}, {Component: "api"}}},
 	}, nil
 }
 
 // ListEnvironmentComponents serves api and web as live in env-1.
 func (m *envClient) ListEnvironmentComponents(_ context.Context, req *environmentv1.ListEnvironmentComponentsRequest, _ ...grpc.CallOption) (*environmentv1.ListEnvironmentComponentsResponse, error) {
-	if req.GetEnvironmentId() != "env-1" {
+	if req.GetParent() != "projects/shop/environments/prod" {
 		return &environmentv1.ListEnvironmentComponentsResponse{}, nil
 	}
 
-	return &environmentv1.ListEnvironmentComponentsResponse{Components: []*environmentv1.EnvironmentComponent{{Name: "api"}, {Name: "web"}}}, nil
+	return &environmentv1.ListEnvironmentComponentsResponse{Components: []*environmentv1.EnvironmentComponent{
+		{ResourceName: "projects/shop/environments/prod/components/api", Name: "api"},
+		{ResourceName: "projects/shop/environments/prod/components/web", Name: "web"},
+	}}, nil
 }
 
 func useShop(t *testing.T) {
 	t.Helper()
 
 	apps, envs := shopWithEnvs()
-	envs.envs[0].Id = "env-1"
 	useAll(t, &fakeClient{apps: apps, envs: envs, css: &changeSetClient{}}, nil)
 }
 
@@ -111,7 +118,7 @@ func TestScopes(t *testing.T) {
 	f := Scopes(&client.Options{})
 
 	got, directive := f(&cobra.Command{}, nil, "")
-	require.Equal(t, []string{"org", "app:", "env:", "group:"}, got)
+	require.Equal(t, []string{"org", "project:", "env:", "group:"}, got)
 	require.Equal(t, cobra.ShellCompDirectiveNoFileComp|cobra.ShellCompDirectiveNoSpace, directive)
 
 	got, directive = f(&cobra.Command{}, nil, "o")

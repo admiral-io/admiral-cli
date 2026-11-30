@@ -13,11 +13,12 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
+	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	sdkclient "go.admiral.io/sdk/client"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
-	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 	registryv1 "go.admiral.io/sdk/proto/admiral/api/registry/v1"
 	sourcev1 "go.admiral.io/sdk/proto/admiral/api/source/v1"
 )
@@ -54,7 +55,7 @@ describe is a human view. Use 'component get -o json' for the raw record.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			resp, err := c.Registry().GetComponent(cmd.Context(), &registryv1.GetComponentRequest{Component: args[0]})
+			resp, err := c.Registry().GetComponent(cmd.Context(), &registryv1.GetComponentRequest{ResourceName: componentName(args[0])})
 			if err != nil {
 				return err
 			}
@@ -62,7 +63,7 @@ describe is a human view. Use 'component get -o json' for the raw record.`,
 			sec := readComponentSections(cmd.Context(), c, resp.Component)
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintDescribe(describeComponent(resp.Component, sec), "admiral component get "+resp.Component.Name)
+			return p.PrintDescribe(describeComponent(resp.Component, sec), "admiral component get "+resp.GetComponent().GetName())
 		},
 	}
 
@@ -93,11 +94,11 @@ func readComponentSections(ctx context.Context, c sdkclient.AdmiralClient, comp 
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		sec.versions, sec.versionsErr = componentVersions(gctx, c.Registry(), comp.Id)
+		sec.versions, sec.versionsErr = componentVersions(gctx, c.Registry(), comp.GetResourceName())
 		return nil
 	})
 	g.Go(func() error {
-		sec.runs, sec.unreadableEnvs, sec.runsErr = runningVersions(gctx, c, comp.Id)
+		sec.runs, sec.unreadableEnvs, sec.runsErr = runningVersions(gctx, c.Environment(), comp.GetUid())
 		return nil
 	})
 
@@ -115,12 +116,12 @@ func readComponentSections(ctx context.Context, c sdkclient.AdmiralClient, comp 
 
 // componentVersions is the component's versions as the registry lists
 // them, newest first, up to versionsRead.
-func componentVersions(ctx context.Context, c registryv1.RegistryAPIClient, componentID string) ([]*registryv1.Version, error) {
+func componentVersions(ctx context.Context, c registryv1.RegistryAPIClient, component string) ([]*registryv1.Version, error) {
 	var out []*registryv1.Version
 
 	token := ""
 	for len(out) < versionsRead {
-		resp, err := c.ListVersions(ctx, &registryv1.ListVersionsRequest{ComponentId: componentID, PageSize: 100, PageToken: token})
+		resp, err := c.ListVersions(ctx, &registryv1.ListVersionsRequest{Parent: component, PageSize: 100, PageToken: token})
 		if err != nil {
 			return nil, err
 		}
@@ -137,46 +138,34 @@ func componentVersions(ctx context.Context, c registryv1.RegistryAPIClient, comp
 }
 
 // runningVersions is every environment running the component, by the
-// version it runs, and how many environments the caller cannot read.
-func runningVersions(ctx context.Context, c sdkclient.AdmiralClient, componentID string) (map[string][]string, int32, error) {
-	var (
-		live       []*environmentv1.EnvironmentComponent
-		unreadable int32
-	)
+// version uid it runs, as project/environment paths, and how many
+// environments the caller cannot read. One list across every environment,
+// filtered to the component.
+func runningVersions(ctx context.Context, c environmentv1.EnvironmentAPIClient, componentID string) (map[string][]string, int32, error) {
+	out := map[string][]string{}
+
+	var unreadable int32
 
 	token := ""
 	for {
-		resp, err := c.Environment().ListEnvironmentComponents(ctx, &environmentv1.ListEnvironmentComponentsRequest{
-			Filter: fmt.Sprintf("field['component_id'] = '%s'", componentID), PageSize: 100, PageToken: token,
+		resp, err := c.ListEnvironmentComponents(ctx, &environmentv1.ListEnvironmentComponentsRequest{
+			Parent:   names.AnyEnvironment,
+			Filter:   filter.Eq("version.component_id", componentID),
+			PageSize: 100, PageToken: token,
 		})
 		if err != nil {
 			return nil, 0, err
 		}
 
-		live = append(live, resp.Components...)
+		for _, ec := range resp.GetComponents() {
+			id := ec.GetVersion().GetVersionId()
+			out[id] = append(out[id], names.EnvPath(ec.GetResourceName()))
+		}
 
-		unreadable = resp.UnreadableEnvironments
-		if resp.NextPageToken == "" {
+		unreadable = resp.GetUnreadableEnvironments()
+		if token = resp.GetNextPageToken(); token == "" {
 			break
 		}
-
-		token = resp.NextPageToken
-	}
-
-	out := map[string][]string{}
-	if len(live) == 0 {
-		return out, unreadable, nil
-	}
-
-	paths := environmentPaths(ctx, c)
-	for _, ec := range live {
-		path := paths[ec.EnvironmentId]
-		if path == "" {
-			path = ec.EnvironmentId
-		}
-
-		id := ec.GetVersion().GetVersionId()
-		out[id] = append(out[id], path)
 	}
 
 	for id := range out {
@@ -186,55 +175,10 @@ func runningVersions(ctx context.Context, c sdkclient.AdmiralClient, componentID
 	return out, unreadable, nil
 }
 
-// environmentPaths names every environment the caller can read as
-// project/environment. A failed read leaves the IDs.
-func environmentPaths(ctx context.Context, c sdkclient.AdmiralClient) map[string]string {
-	projects := map[string]string{}
-
-	token := ""
-	for {
-		resp, err := c.Project().ListProjects(ctx, &projectv1.ListProjectsRequest{PageSize: 100, PageToken: token})
-		if err != nil {
-			break
-		}
-
-		for _, p := range resp.Projects {
-			projects[p.Id] = p.Name
-		}
-
-		if token = resp.NextPageToken; token == "" {
-			break
-		}
-	}
-
-	paths := map[string]string{}
-
-	token = ""
-	for {
-		resp, err := c.Environment().ListEnvironments(ctx, &environmentv1.ListEnvironmentsRequest{PageSize: 100, PageToken: token})
-		if err != nil {
-			return paths
-		}
-
-		for _, e := range resp.Environments {
-			project := projects[e.ProjectId]
-			if project == "" {
-				project = e.ProjectId
-			}
-
-			paths[e.Id] = project + "/" + e.Name
-		}
-
-		if token = resp.NextPageToken; token == "" {
-			return paths
-		}
-	}
-}
-
 // upstreamVersions is the origin's source and what it lists for the
 // artifact now. The source is nil when it could not be read.
 func upstreamVersions(ctx context.Context, c sourcev1.SourceAPIClient, o *registryv1.SourceOrigin) (*sourcev1.Source, []*sourcev1.SourceVersion, error) {
-	resp, err := c.GetSource(ctx, &sourcev1.GetSourceRequest{SourceId: o.SourceId})
+	resp, err := c.GetSource(ctx, &sourcev1.GetSourceRequest{ResourceName: "sources/" + o.GetSourceId()})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -242,7 +186,7 @@ func upstreamVersions(ctx context.Context, c sourcev1.SourceAPIClient, o *regist
 	src := resp.Source
 
 	artifact := o.Artifact
-	if src.Kind == sourcev1.Source_KIND_GIT {
+	if src.Kind == sourcev1.Source_GIT {
 		artifact = "" // a repository's tags do not depend on the path
 	}
 
@@ -251,7 +195,7 @@ func upstreamVersions(ctx context.Context, c sourcev1.SourceAPIClient, o *regist
 	token := ""
 	for {
 		vs, err := c.ListSourceVersions(ctx, &sourcev1.ListSourceVersionsRequest{
-			SourceId: src.Id, Artifact: artifact, PageSize: 200, PageToken: token,
+			ResourceName: src.GetResourceName(), Artifact: artifact, PageSize: 200, PageToken: token,
 		})
 		if err != nil {
 			return src, nil, err
@@ -281,7 +225,7 @@ func newerUpstream(upstream []*sourcev1.SourceVersion, imported []*registryv1.Ve
 	var newer []candidate
 
 	for _, v := range upstream {
-		if v.Kind != sourcev1.SourceVersion_KIND_VERSION {
+		if v.Kind != sourcev1.SourceVersion_VERSION {
 			continue
 		}
 
@@ -324,7 +268,7 @@ func canonical(name string) string {
 // versionName is how a version is spoken of: the upstream version it was
 // imported as, else its tags, else its short digest.
 func versionName(v *registryv1.Version) string {
-	if ref := v.GetProvenance().GetRef(); ref != "" && v.GetProvenance().GetKind() == registryv1.Provenance_KIND_IMPORT {
+	if ref := v.GetProvenance().GetRef(); ref != "" && v.GetProvenance().GetKind() == registryv1.Provenance_IMPORT {
 		return ref
 	}
 
@@ -337,17 +281,17 @@ func versionName(v *registryv1.Version) string {
 
 func describeComponent(comp *registryv1.Component, sec componentSections) *output.Describe {
 	d := output.NewDescribe()
-	d.Field("Name", comp.Name)
-	d.Field("ID", comp.Id)
+	d.Field("Name", comp.GetName())
+	d.Field("ID", comp.GetUid())
 	d.Field("Description", comp.Description)
 	d.Fields("Labels", output.LabelLines(comp.Labels))
 
-	names := map[string]string{}
+	sources := map[string]string{}
 	if sec.source != nil {
-		names[sec.source.Id] = sec.source.Name
+		sources[sec.source.GetUid()] = sec.source.GetName()
 	}
 
-	d.Field("Origin", originLabel(comp.Origin, names))
+	d.Field("Origin", originLabel(comp.Origin, sources))
 
 	status := output.FormatEnumKebab(comp.Status)
 	if comp.StatusReason != "" {
@@ -381,7 +325,7 @@ func describeVersions(d *output.Describe, sec componentSections) {
 
 		rows := make([][]string, 0, len(shown))
 		for _, v := range shown {
-			runs := strings.Join(sec.runs[v.Id], ", ")
+			runs := strings.Join(sec.runs[v.GetUid()], ", ")
 			if sec.runsErr != nil {
 				runs = "<unavailable>"
 			}
@@ -410,7 +354,7 @@ func describeNewer(d *output.Describe, comp *registryv1.Component, sec component
 
 	title := "Newer Upstream"
 	if sec.source != nil {
-		title = "Newer In " + sec.source.Name
+		title = "Newer In " + sec.source.GetName()
 	}
 
 	if err := firstErr(sec.upstreamErr, sec.versionsErr); err != nil {
@@ -435,7 +379,7 @@ func describeNewer(d *output.Describe, comp *registryv1.Component, sec component
 	})
 
 	if len(newer) > 0 {
-		d.Hint(fmt.Sprintf("To import the newest, run: admiral component import %s --version %s", comp.Name, newer[0]))
+		d.Hint(fmt.Sprintf("To import the newest, run: admiral component import %s --version %s", comp.GetName(), newer[0]))
 	}
 }
 

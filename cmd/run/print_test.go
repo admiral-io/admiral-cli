@@ -58,10 +58,10 @@ func k8sRef(kind, name string) *agentv1.ResourceRef {
 
 func planned(rule *environmentv1.ApprovalRule) *runv1.Run {
 	return &runv1.Run{
-		Id: testRunID, ChangeSetId: csID, Source: &runv1.Run_RevisionId{RevisionId: "rev-q8tx5359s1nk"},
-		Status: runv1.Run_STATUS_PLANNED, RequiredApproval: rule,
+		Uid: testRunID, ChangeSetId: csID, Source: &runv1.Run_RevisionId{RevisionId: "rev-q8tx5359s1nk"},
+		Status: runv1.Run_PLANNED, RequiredApproval: rule,
 		Plan: &runv1.PlanPhase{PlanDigest: "sha256:4965", Components: []*agentv1.ComponentPlan{{
-			Component: "podinfo", Changes: []*agentv1.ResourceChange{change("Deployment", "podinfo", agentv1.ResourceChange_ACTION_CREATE)},
+			Component: "podinfo", Changes: []*agentv1.ResourceChange{change("Deployment", "podinfo", agentv1.ResourceChange_CREATE)},
 		}}},
 	}
 }
@@ -89,15 +89,15 @@ func TestPlannedRunHints(t *testing.T) {
 	assert.Contains(t, render(t, Print, groups), "It needs 2 approval(s)")
 
 	desired := planned(nil)
-	desired.ChangeSetId, desired.Source = "", &runv1.Run_Desired{Desired: &runv1.Desired{Mode: runv1.Desired_MODE_REAPPLY}}
+	desired.ChangeSetId, desired.Source = "", &runv1.Run_Desired{Desired: &runv1.Desired{Mode: runv1.Desired_REAPPLY}}
 	assert.Contains(t, render(t, Print, desired), "To apply it, run: admiral run apply "+testRunID, "a run without a changeset is acted on directly")
 }
 
 func TestApplyShowsWhatEachComponentChanged(t *testing.T) {
 	r := planned(nil)
-	r.Status = runv1.Run_STATUS_APPLIED
+	r.Status = runv1.Run_APPLIED
 	r.Apply = &runv1.ApplyPhase{Components: []*runv1.ComponentApply{
-		{Component: "podinfo", Status: runv1.ComponentApply_STATUS_SUCCEEDED},
+		{Component: "podinfo", Status: runv1.ComponentApply_SUCCEEDED},
 	}}
 	out := render(t, Print, r)
 	assert.Regexp(t, `podinfo\s+succeeded\s+\+1 ~0 ±0 -0`, out)
@@ -107,21 +107,21 @@ func TestApplyShowsWhatEachComponentChanged(t *testing.T) {
 func TestWriteDiffPrintsADeleteAsOneLine(t *testing.T) {
 	plan := &runv1.PlanPhase{Components: []*agentv1.ComponentPlan{
 		{Component: "podinfo", Changes: []*agentv1.ResourceChange{
-			change("Deployment", "podinfo", agentv1.ResourceChange_ACTION_DESTROY),
-			change("Service", "podinfo", agentv1.ResourceChange_ACTION_DESTROY),
+			change("Deployment", "podinfo", agentv1.ResourceChange_DESTROY),
+			change("Service", "podinfo", agentv1.ResourceChange_DESTROY),
 		}},
 		{Component: "web", Changes: []*agentv1.ResourceChange{
-			change("ConfigMap", "web", agentv1.ResourceChange_ACTION_UPDATE),
-			change("Secret", "old", agentv1.ResourceChange_ACTION_DESTROY),
+			change("ConfigMap", "web", agentv1.ResourceChange_UPDATE),
+			change("Secret", "old", agentv1.ResourceChange_DESTROY),
 		}},
 	}}
 	d := &agentv1.PlanDiff{Resources: []*agentv1.ResourceDiff{
-		{Component: "podinfo", Resource: k8sRef("Deployment", "podinfo"), Action: agentv1.ResourceChange_ACTION_DESTROY,
+		{Component: "podinfo", Resource: k8sRef("Deployment", "podinfo"), Action: agentv1.ResourceChange_DESTROY,
 			Before: obj(t, `{"kind":"Deployment","spec":{"replicas":1}}`)},
-		{Component: "podinfo", Resource: k8sRef("Service", "podinfo"), Action: agentv1.ResourceChange_ACTION_DESTROY},
-		{Component: "web", Resource: k8sRef("ConfigMap", "web"), Action: agentv1.ResourceChange_ACTION_UPDATE,
+		{Component: "podinfo", Resource: k8sRef("Service", "podinfo"), Action: agentv1.ResourceChange_DESTROY},
+		{Component: "web", Resource: k8sRef("ConfigMap", "web"), Action: agentv1.ResourceChange_UPDATE,
 			Before: obj(t, `{"data":{"a":"1"}}`), After: obj(t, `{"data":{"a":"2"}}`)},
-		{Component: "web", Resource: k8sRef("Secret", "old"), Action: agentv1.ResourceChange_ACTION_DESTROY},
+		{Component: "web", Resource: k8sRef("Secret", "old"), Action: agentv1.ResourceChange_DESTROY},
 	}}
 	out := writeDiff(d, plan)
 	assert.Contains(t, out, "- podinfo: v1 Deployment podinfo-dev/podinfo (destroy)\n")
@@ -136,7 +136,7 @@ func TestWriteDiffPrintsADeleteAsOneLine(t *testing.T) {
 // sensitive value: only that it changed.
 func TestWriteDiffShowsEachChangedValueAtItsPath(t *testing.T) {
 	d := &agentv1.PlanDiff{Resources: []*agentv1.ResourceDiff{{
-		Component: "api", Resource: k8sRef("Deployment", "api"), Action: agentv1.ResourceChange_ACTION_UPDATE,
+		Component: "api", Resource: k8sRef("Deployment", "api"), Action: agentv1.ResourceChange_UPDATE,
 		Before: obj(t, `{"metadata":{"labels":{"app.kubernetes.io/version":"1"}},"spec":{"replicas":2,"template":{"spec":{"containers":[{"name":"api","image":"api:1","env":[{"name":"TOKEN","value":null}]}]}}}}`),
 		After:  obj(t, `{"metadata":{"labels":{"app.kubernetes.io/version":"2"}},"spec":{"replicas":2,"template":{"spec":{"containers":[{"name":"api","image":"api:2","env":[{"name":"TOKEN","value":null}]}]}}}}`),
 		SensitivePaths: []*agentv1.SensitivePath{{
@@ -155,10 +155,10 @@ func TestWriteDiffShowsEachChangedValueAtItsPath(t *testing.T) {
 // approver sees what Helm or kubectl stops owning.
 func TestWriteDiffNamesWhatATakeoverTakes(t *testing.T) {
 	d := &agentv1.PlanDiff{Resources: []*agentv1.ResourceDiff{{
-		Component: "web", Resource: k8sRef("Deployment", "web"), Action: agentv1.ResourceChange_ACTION_TAKE_OVER,
+		Component: "web", Resource: k8sRef("Deployment", "web"), Action: agentv1.ResourceChange_TAKE_OVER,
 		Before: obj(t, `{"metadata":{"labels":{}},"spec":{"replicas":3}}`),
 		After:  obj(t, `{"metadata":{"labels":{"admiral.io/environment":"env-1"}},"spec":{"replicas":3}}`),
-		Change: &agentv1.ResourceDiff_Kubernetes{Kubernetes: &agentv1.KubernetesChange{Taken: []*agentv1.TakenField{
+		Change: &agentv1.ResourceDiff_Kubernetes{Kubernetes: &agentv1.KubernetesChange{TakenFields: []*agentv1.TakenField{
 			{Manager: "helm", Path: path("spec", "replicas")},
 		}}},
 	}}}
@@ -176,16 +176,16 @@ func TestWriteDiffCreateAndTerraform(t *testing.T) {
 	}
 	d := &agentv1.PlanDiff{
 		Resources: []*agentv1.ResourceDiff{
-			{Component: "net", Resource: tf(`aws_subnet.private["a"]`), Action: agentv1.ResourceChange_ACTION_CREATE,
+			{Component: "net", Resource: tf(`aws_subnet.private["a"]`), Action: agentv1.ResourceChange_CREATE,
 				After: obj(t, `{"cidr_block":"10.0.1.0/24","id":null}`), UnknownPaths: []*agentv1.DiffPath{path("id")}},
-			{Component: "net", Resource: tf("aws_vpc.main"), Action: agentv1.ResourceChange_ACTION_REPLACE,
+			{Component: "net", Resource: tf("aws_vpc.main"), Action: agentv1.ResourceChange_REPLACE,
 				Before: obj(t, `{"cidr_block":"10.0.0.0/16"}`), After: obj(t, `{"cidr_block":"10.1.0.0/16"}`),
 				ReplacePaths: []*agentv1.DiffPath{path("cidr_block")},
 				Change:       &agentv1.ResourceDiff_Terraform{Terraform: &agentv1.TerraformChange{PreviousAddress: "aws_vpc.this"}}},
 		},
 		Outputs: []*agentv1.OutputChange{
-			{Component: "net", Name: "vpc_id", Action: agentv1.ResourceChange_ACTION_CREATE, Unknown: true},
-			{Component: "net", Name: "token", Action: agentv1.ResourceChange_ACTION_UPDATE, Sensitive: true},
+			{Component: "net", Name: "vpc_id", Action: agentv1.ResourceChange_CREATE, Unknown: true},
+			{Component: "net", Name: "token", Action: agentv1.ResourceChange_UPDATE, Sensitive: true},
 		},
 	}
 	out := writeDiff(d, nil)
@@ -240,21 +240,21 @@ func path(segs ...any) *agentv1.DiffPath {
 
 func TestProgressStatusSaysWhyARunWaits(t *testing.T) {
 	q := func(w agentv1.WaitReason) *runv1.Run {
-		return &runv1.Run{Status: runv1.Run_STATUS_QUEUED, WaitReason: w}
+		return &runv1.Run{Status: runv1.Run_QUEUED, WaitReason: w}
 	}
-	assert.Equal(t, "waiting for an agent", progressStatus(q(agentv1.WaitReason_WAIT_REASON_BACKOFF)))
+	assert.Equal(t, "waiting for an agent", progressStatus(q(agentv1.WaitReason_BACKOFF)))
 	assert.Equal(t, "waiting for an agent", progressStatus(q(agentv1.WaitReason_WAIT_REASON_UNSPECIFIED)))
-	assert.Equal(t, "waiting: the agent is offline", progressStatus(q(agentv1.WaitReason_WAIT_REASON_AGENT_OFFLINE)))
-	assert.Equal(t, "planning", progressStatus(&runv1.Run{Status: runv1.Run_STATUS_PLANNING}))
+	assert.Equal(t, "waiting: the agent is offline", progressStatus(q(agentv1.WaitReason_AGENT_OFFLINE)))
+	assert.Equal(t, "planning", progressStatus(&runv1.Run{Status: runv1.Run_PLANNING}))
 }
 
 // The status can say planned a moment before the plan is recorded; the wait
 // goes on until the plan is readable, or the summary prints empty.
 func TestAPlannedRunIsSettledOnceItsPlanIsRecorded(t *testing.T) {
-	assert.False(t, settled(&runv1.Run{Status: runv1.Run_STATUS_PLANNED}))
-	assert.True(t, settled(&runv1.Run{Status: runv1.Run_STATUS_PLANNED, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}))
-	assert.True(t, settled(&runv1.Run{Status: runv1.Run_STATUS_NO_CHANGES}))
-	assert.False(t, settled(&runv1.Run{Status: runv1.Run_STATUS_APPLYING}))
+	assert.False(t, settled(&runv1.Run{Status: runv1.Run_PLANNED}))
+	assert.True(t, settled(&runv1.Run{Status: runv1.Run_PLANNED, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}))
+	assert.True(t, settled(&runv1.Run{Status: runv1.Run_NO_CHANGES}))
+	assert.False(t, settled(&runv1.Run{Status: runv1.Run_APPLYING}))
 }
 
 func TestRefusalSaysWhatUnblocksIt(t *testing.T) {
@@ -284,7 +284,7 @@ func TestRefusalSaysWhatUnblocksIt(t *testing.T) {
 // A partial outcome names the exits in order: apply again, change it first,
 // undo it. Accepting what landed is last, as break-glass.
 func TestPartialOutcomeNamesApplyAgainEditRevertAndAccept(t *testing.T) {
-	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_STATUS_PARTIAL})
+	err := Outcome(&runv1.Run{Uid: testRunID, ChangeSetId: csID, Status: runv1.Run_PARTIAL})
 	assert.Equal(t, "To finish it, run: admiral changeset plan "+csID+", then apply it\n"+
 		"To change it first, run: admiral changeset set "+csID+" <component>.<path>=<value>, then plan and apply it\n"+
 		"To undo it, run: admiral changeset revert "+csID+"\n"+
@@ -296,10 +296,10 @@ func TestPartialOutcomeNamesApplyAgainEditRevertAndAccept(t *testing.T) {
 // the fix forward and a revert of that component alone. Nothing is held, so
 // accept is never offered.
 func TestUnhealthyOutcomeOffersFixForwardAndRevertingTheComponent(t *testing.T) {
-	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_STATUS_UNHEALTHY,
+	err := Outcome(&runv1.Run{Uid: testRunID, ChangeSetId: csID, Status: runv1.Run_UNHEALTHY,
 		Apply: &runv1.ApplyPhase{Components: []*runv1.ComponentApply{
-			{Component: "db", Status: runv1.ComponentApply_STATUS_SUCCEEDED},
-			{Component: "api", Status: runv1.ComponentApply_STATUS_UNHEALTHY},
+			{Component: "db", Status: runv1.ComponentApply_SUCCEEDED},
+			{Component: "api", Status: runv1.ComponentApply_UNHEALTHY},
 		}}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "api did not become healthy; the environment is not held")
@@ -313,7 +313,7 @@ func TestUnhealthyOutcomeOffersFixForwardAndRevertingTheComponent(t *testing.T) 
 // An unknown outcome says to plan first: the plan diffs against what is
 // really there, so it shows what landed before anyone undoes or accepts it.
 func TestUnknownOutcomeSaysToPlanFirst(t *testing.T) {
-	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_STATUS_UNKNOWN})
+	err := Outcome(&runv1.Run{Uid: testRunID, ChangeSetId: csID, Status: runv1.Run_UNKNOWN})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown")
 	assert.Equal(t, "To see what landed and finish it, run: admiral changeset plan "+csID+", then apply it\n"+
@@ -357,7 +357,7 @@ func TestRunShowsItsChangesetTitle(t *testing.T) {
 
 // A plan that found nothing has no diff to point at.
 func TestNoChangesRunHasNoDiffHint(t *testing.T) {
-	r := &runv1.Run{Id: testRunID, Status: runv1.Run_STATUS_NO_CHANGES, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}
+	r := &runv1.Run{Uid: testRunID, Status: runv1.Run_NO_CHANGES, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}
 	assert.NotContains(t, render(t, Print, r), "run diff")
 }
 
@@ -370,18 +370,18 @@ func TestWriteBriefDiffFoldsWhatRepeats(t *testing.T) {
 	taken := func(paths ...string) *agentv1.ResourceDiff_Kubernetes {
 		k := &agentv1.KubernetesChange{}
 		for _, p := range paths {
-			k.Taken = append(k.Taken, &agentv1.TakenField{Manager: "helm", Path: path("spec", p)})
+			k.TakenFields = append(k.TakenFields, &agentv1.TakenField{Manager: "helm", Path: path("spec", p)})
 		}
 
 		return &agentv1.ResourceDiff_Kubernetes{Kubernetes: k}
 	}
-	takeOver := agentv1.ResourceChange_ACTION_TAKE_OVER
+	takeOver := agentv1.ResourceChange_TAKE_OVER
 	d := &agentv1.PlanDiff{Resources: []*agentv1.ResourceDiff{
 		{Component: "web", Resource: k8sRef("Deployment", "web"), Action: takeOver,
 			Before: obj(t, `{"metadata":{"annotations":{"meta.helm.sh/release-name":"web"},"labels":{}},"spec":{"image":"web:latest"}}`),
 			After:  obj(t, `{"metadata":{"annotations":{},"labels":{"admiral.io/environment":"env-1"}},"spec":{"image":"web:abc"}}`),
 			Change: taken("image", "replicas", "selector")},
-		{Component: "web", Resource: k8sRef("Job", "migrate"), Action: agentv1.ResourceChange_ACTION_CREATE,
+		{Component: "web", Resource: k8sRef("Job", "migrate"), Action: agentv1.ResourceChange_CREATE,
 			After: obj(t, `{"spec":{"backoffLimit":2,"dnsPolicy":"ClusterFirst"}}`)},
 		{Component: "web", Resource: k8sRef("Service", "web"), Action: takeOver,
 			Before: obj(t, helmOff), After: obj(t, admiralOn), Change: taken("ports", "selector")},
@@ -415,7 +415,7 @@ func TestWriteBriefDiffFoldsWhatRepeats(t *testing.T) {
 // A diff with nothing left out says nothing about where the rest is.
 func TestWriteBriefDiffPointsAtTheWholeDiffOnlyWhenItCutsSomething(t *testing.T) {
 	d := &agentv1.PlanDiff{Resources: []*agentv1.ResourceDiff{
-		{Component: "web", Resource: k8sRef("ConfigMap", "web"), Action: agentv1.ResourceChange_ACTION_UPDATE,
+		{Component: "web", Resource: k8sRef("ConfigMap", "web"), Action: agentv1.ResourceChange_UPDATE,
 			Before: obj(t, `{"data":{"a":"1"}}`), After: obj(t, `{"data":{"a":"2"}}`)},
 	}}
 

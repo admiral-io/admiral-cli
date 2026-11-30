@@ -1,0 +1,45 @@
+package changeset
+
+import (
+	"context"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+
+	"go.admiral.io/cli/internal/client"
+	"go.admiral.io/cli/internal/output"
+	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
+	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
+)
+
+type createRunClient struct {
+	runv1.RunAPIClient
+	got *runv1.CreateRunRequest
+}
+
+func (m *createRunClient) CreateRun(_ context.Context, req *runv1.CreateRunRequest, _ ...grpc.CallOption) (*runv1.CreateRunResponse, error) {
+	m.got = req
+	return &runv1.CreateRunResponse{Run: &runv1.Run{Uid: "run-000000000001", Status: runv1.Run_PLANNED}}, nil
+}
+
+// A plan is started in the changeset's own environment, never under an
+// empty or wildcard parent the API refuses.
+func TestPlanRunsInTheChangeSetsEnvironment(t *testing.T) {
+	rev := &changesetv1.Revision{Uid: "rev-000000000001", Number: 2}
+	cmd := &cobra.Command{}
+	cmd.SetContext(context.Background())
+
+	runs := &createRunClient{}
+	cs := &changesetv1.ChangeSet{Uid: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
+	require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, runs, cs, rev, planOptions{noWait: true}))
+	require.Equal(t, "projects/shop/environments/prod", runs.got.GetParent())
+	require.Equal(t, csID, runs.got.GetRun().GetChangeSetId())
+	require.Equal(t, "rev-000000000001", runs.got.GetRun().GetRevisionId())
+
+	runs = &createRunClient{}
+	err := planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, runs, &changesetv1.ChangeSet{Uid: csID}, rev, planOptions{noWait: true})
+	require.EqualError(t, err, "the server returned no environment for "+csID)
+	require.Nil(t, runs.got)
+}

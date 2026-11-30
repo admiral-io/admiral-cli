@@ -12,6 +12,7 @@ import (
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
+	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
 	"go.admiral.io/cli/internal/input"
 	"go.admiral.io/cli/internal/output"
@@ -66,10 +67,12 @@ empty.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			componentID, err := resolve.Component(cmd.Context(), c.Registry(), name)
+			comp, err := resolve.Component(cmd.Context(), c.Registry(), name)
 			if err != nil {
 				return err
 			}
+
+			name = comp.GetName()
 
 			origin, names, err := originTo(cmd, c.Source(), name, source, artifact)
 			if err != nil {
@@ -86,16 +89,16 @@ empty.`,
 			}
 
 			resp, err := c.Registry().SetComponentOrigin(cmd.Context(), &registryv1.SetComponentOriginRequest{
-				ComponentId: componentID, Origin: origin,
+				ResourceName: comp.GetResourceName(), Origin: origin,
 			})
 			if err != nil {
 				return err
 			}
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
-			output.Writef(p.Err(), "component %q now comes from %s\n", resp.Component.Name, to)
+			output.Writef(p.Err(), "component %q now comes from %s\n", name, to)
 
-			return p.PrintOne(resp.Component, resp.Component.Name, componentTableWith(names).Render(p, resp.Component))
+			return p.PrintOne(resp.Component, name, componentTableWith(names).Render(p, resp.Component))
 		},
 	}
 
@@ -138,10 +141,10 @@ func originTo(cmd *cobra.Command, c sourcev1.SourceAPIClient, name, source, arti
 		return nil, nil, err
 	}
 
-	names[src.Id] = src.Name
+	names[src.GetUid()] = src.GetName()
 
 	return &registryv1.ComponentOrigin{Kind: &registryv1.ComponentOrigin_Source{Source: &registryv1.SourceOrigin{
-		SourceId: src.Id, Artifact: artifact,
+		SourceId: src.GetUid(), Artifact: artifact,
 	}}}, names, nil
 }
 
@@ -180,28 +183,31 @@ func originLabel(o *registryv1.ComponentOrigin, names map[string]string) string 
 }
 
 // sourceNames names the sources the components' origins point at, so a
-// table shows argo-helm rather than an ID. A failure leaves the IDs.
+// table shows argo-helm rather than an ID. The sources are read by uid, at
+// most filter.MaxComparisons a call. A failure leaves the IDs.
 func sourceNames(cmd *cobra.Command, c sourcev1.SourceAPIClient, comps ...*registryv1.Component) map[string]string {
 	names := map[string]string{}
-	if !slices.ContainsFunc(comps, func(comp *registryv1.Component) bool { return comp.GetOrigin().GetSource() != nil }) {
-		return names
+
+	var uids []string
+
+	for _, comp := range comps {
+		if id := comp.GetOrigin().GetSource().GetSourceId(); id != "" && !slices.Contains(uids, id) {
+			uids = append(uids, id)
+		}
 	}
 
-	token := ""
-	for {
-		resp, err := c.ListSources(cmd.Context(), &sourcev1.ListSourcesRequest{PageSize: 100, PageToken: token})
+	for batch := range slices.Chunk(uids, filter.MaxComparisons) {
+		resp, err := c.ListSources(cmd.Context(), &sourcev1.ListSourcesRequest{
+			Filter: filter.AnyOf("uid", batch), PageSize: filter.MaxComparisons,
+		})
 		if err != nil {
 			return names
 		}
 
-		for _, s := range resp.Sources {
-			names[s.Id] = s.Name
+		for _, s := range resp.GetSources() {
+			names[s.GetUid()] = s.GetName()
 		}
-
-		if resp.NextPageToken == "" {
-			return names
-		}
-
-		token = resp.NextPageToken
 	}
+
+	return names
 }

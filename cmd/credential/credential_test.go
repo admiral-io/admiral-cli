@@ -98,3 +98,13 @@ func TestFormatHosts(t *testing.T) {
 	assert.Equal(t, "any", formatHosts(nil))
 	assert.Equal(t, "github.com,ghcr.io", formatHosts([]string{"github.com", "ghcr.io"}))
 }
+
+func TestListFilter_IsAIP160(t *testing.T) {
+	got, err := listFilter([]string{"team=platform"}, "ssh-key")
+	require.NoError(t, err)
+	require.Equal(t, `labels.team = "platform" AND type = SSH_KEY`, got)
+
+	got, err = listFilter(nil, "github-app")
+	require.NoError(t, err)
+	require.Equal(t, `type = GITHUB_APP`, got)
+}

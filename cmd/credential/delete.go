@@ -36,7 +36,7 @@ pulled with it stays published.`,
 			}
 			defer c.Close() //nolint:errcheck
 
-			id, err := resolve.Credential(cmd.Context(), c.Credential(), args[0])
+			name, err := resolve.Credential(cmd.Context(), c.Credential(), args[0])
 			if err != nil {
 				return err
 			}
@@ -45,7 +45,7 @@ pulled with it stays published.`,
 				return err
 			}
 
-			if _, err := c.Credential().DeleteCredential(cmd.Context(), &credentialv1.DeleteCredentialRequest{CredentialId: id}); err != nil {
+			if _, err := c.Credential().DeleteCredential(cmd.Context(), &credentialv1.DeleteCredentialRequest{ResourceName: name}); err != nil {
 				return err
 			}
 

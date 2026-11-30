@@ -19,7 +19,7 @@ func source(origin changesetv1.ValueSource_Origin, keys ...string) *changesetv1.
 		segs = append(segs, &changesetv1.PathSegment{Segment: &changesetv1.PathSegment_Key{Key: k}})
 	}
 
-	return &changesetv1.ValueSource{Path: segs, Origin: origin}
+	return &changesetv1.ValueSource{PathSegments: segs, Origin: origin}
 }
 
 // Each value names the layer it came from: a scalar on its line, a map or
@@ -33,12 +33,12 @@ func TestEffectiveValuesLabelEachValueWithItsLayer(t *testing.T) {
 		"envFrom":  []any{},
 	}
 	out, err := renderEffective(tree, csID, "api", []*changesetv1.ValueSource{
-		source(changesetv1.ValueSource_ORIGIN_ENVIRONMENT, "replicas"),
-		source(changesetv1.ValueSource_ORIGIN_CHANGE_SET, "image", "tag"),
-		source(changesetv1.ValueSource_ORIGIN_COMPONENT_DEFAULT, "image", "repository"),
-		source(changesetv1.ValueSource_ORIGIN_BASELINE, "hosts"),
-		source(changesetv1.ValueSource_ORIGIN_COMPONENT_DEFAULT, "affinity"),
-		source(changesetv1.ValueSource_ORIGIN_COMPONENT_DEFAULT, "envFrom"),
+		source(changesetv1.ValueSource_ENVIRONMENT, "replicas"),
+		source(changesetv1.ValueSource_CHANGE_SET, "image", "tag"),
+		source(changesetv1.ValueSource_COMPONENT_DEFAULT, "image", "repository"),
+		source(changesetv1.ValueSource_BASELINE, "hosts"),
+		source(changesetv1.ValueSource_COMPONENT_DEFAULT, "affinity"),
+		source(changesetv1.ValueSource_COMPONENT_DEFAULT, "envFrom"),
 	})
 	require.NoError(t, err)
 
@@ -61,7 +61,7 @@ func TestEffectiveValuesLabelEachValueWithItsLayer(t *testing.T) {
 // network, as for any file with no revision.
 func TestAnEffectiveFileCannotBeUploaded(t *testing.T) {
 	out, err := renderEffective(map[string]any{"replicas": json.Number("3")}, csID, "api",
-		[]*changesetv1.ValueSource{source(changesetv1.ValueSource_ORIGIN_CHANGE_SET, "replicas")})
+		[]*changesetv1.ValueSource{source(changesetv1.ValueSource_CHANGE_SET, "replicas")})
 	require.NoError(t, err)
 	p := filepath.Join(t.TempDir(), "effective.yaml")
 	require.NoError(t, os.WriteFile(p, out, 0o644))

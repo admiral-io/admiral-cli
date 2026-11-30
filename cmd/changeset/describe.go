@@ -16,11 +16,10 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	sdkclient "go.admiral.io/sdk/client"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
-	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
-	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
@@ -51,7 +50,7 @@ describe is a human view. Use 'changeset get -o json' for the raw record and
 				return err
 			}
 
-			c, csID, err := dial(cmd, opts, ref)
+			c, csName, err := dial(cmd, opts, ref)
 			if err != nil {
 				return err
 			}
@@ -59,7 +58,7 @@ describe is a human view. Use 'changeset get -o json' for the raw record and
 
 			ctx := cmd.Context()
 
-			resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ChangeSetId: csID})
+			resp, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: csName})
 			if err != nil {
 				return err
 			}
@@ -68,26 +67,22 @@ describe is a human view. Use 'changeset get -o json' for the raw record and
 
 			// Each section keeps its own error, so a read the credential
 			// may not make renders as unavailable without failing the rest.
-			var sec csSections
+			sec := csSections{where: environmentPath(cs)}
 
 			g, gctx := errgroup.WithContext(ctx)
 			g.Go(func() error {
-				sec.diff, sec.diffErr = c.ChangeSet().DiffChangeSet(gctx, &changesetv1.DiffChangeSetRequest{ChangeSetId: csID})
+				sec.diff, sec.diffErr = c.ChangeSet().DiffChangeSet(gctx, &changesetv1.DiffChangeSetRequest{ResourceName: csName})
 				return nil
 			})
 			g.Go(func() error {
 				sec.runs, sec.moreRuns, sec.runsErr = listChangeSetRuns(gctx, c, cs)
 				return nil
 			})
-			g.Go(func() error {
-				sec.where = environmentPath(gctx, c, cs)
-				return nil
-			})
 			_ = g.Wait() // nothing returns an error
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintDescribe(describeChangeSet(cs, sec), "admiral changeset get "+cs.Id)
+			return p.PrintDescribe(describeChangeSet(cs, sec), "admiral changeset get "+cs.GetUid())
 		},
 	}
 
@@ -106,12 +101,7 @@ type csSections struct {
 }
 
 func listChangeSetRuns(ctx context.Context, c sdkclient.AdmiralClient, cs *changesetv1.ChangeSet) ([]*runv1.Run, bool, error) {
-	f, err := changeSetRunsFilter(cs)
-	if err != nil {
-		return nil, false, err
-	}
-
-	resp, err := c.Run().ListRuns(ctx, &runv1.ListRunsRequest{Filter: f, PageSize: recentRunsLimit})
+	resp, err := c.Run().ListRuns(ctx, changeSetRunsRequest(cs))
 	if err != nil {
 		return nil, false, err
 	}
@@ -119,49 +109,41 @@ func listChangeSetRuns(ctx context.Context, c sdkclient.AdmiralClient, cs *chang
 	return resp.Runs, resp.NextPageToken != "", nil
 }
 
-// changeSetRunsFilter selects a changeset's runs. Runs are listed within an
-// environment, so the filter names the changeset's as well.
-func changeSetRunsFilter(cs *changesetv1.ChangeSet) (string, error) {
-	env, err := filter.Eq("environment_id", cs.EnvironmentId)
-	if err != nil {
-		return "", err
+// changeSetRunsRequest lists a changeset's runs within its environment.
+func changeSetRunsRequest(cs *changesetv1.ChangeSet) *runv1.ListRunsRequest {
+	parent := names.EnvironmentOf(cs.GetResourceName())
+	if parent == "" {
+		parent = names.AnyEnvironment
 	}
 
-	id, err := filter.Eq("change_set_id", cs.Id)
-	if err != nil {
-		return "", err
+	return &runv1.ListRunsRequest{
+		Parent:   parent,
+		Filter:   filter.Eq("change_set_id", cs.GetUid()),
+		PageSize: recentRunsLimit,
 	}
-
-	return filter.And(env, id), nil
 }
 
-// environmentPath names where the changeset goes as project/environment, as the commands
-// that take an environment write it.
-func environmentPath(ctx context.Context, c sdkclient.AdmiralClient, cs *changesetv1.ChangeSet) string {
-	env, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{EnvironmentId: cs.EnvironmentId})
-	if err != nil {
-		return cs.EnvironmentId
+// environmentPath names where the changeset goes as project/environment, as
+// the commands that take an environment write it, from the changeset's name.
+func environmentPath(cs *changesetv1.ChangeSet) string {
+	if p := names.EnvPath(cs.GetResourceName()); p != "" {
+		return p
 	}
 
-	app, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ProjectId: cs.ProjectId})
-	if err != nil {
-		return cs.EnvironmentId
-	}
-
-	return app.GetProject().GetName() + "/" + env.GetEnvironment().GetName()
+	return cs.GetEnvironmentId()
 }
 
 func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Describe {
 	d := output.NewDescribe()
 	d.Field("Title", cs.Title)
-	d.Field("ID", cs.Id)
+	d.Field("ID", cs.GetUid())
 	d.Field("Environment", sec.where)
 	d.Field("Description", cs.Description)
 	d.Field("Status", output.FormatEnum(cs.Status))
 	d.Field("Revision", strconv.Itoa(int(cs.HeadRevision)))
 
 	if cs.Behind {
-		d.Field("Behind", "the environment changed since this revision was made; rebase it: admiral changeset rebase "+cs.Id)
+		d.Field("Behind", "the environment changed since this revision was made; rebase it: admiral changeset rebase "+cs.GetUid())
 	}
 
 	if cs.RevertsChangeSetId != "" {
@@ -179,7 +161,7 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 
 	switch {
 	case latest != nil:
-		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", latest.Id, output.FormatEnum(latest.Status), output.FormatAge(latest.CreatedAt)))
+		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", latest.GetUid(), output.FormatEnum(latest.Status), output.FormatAge(latest.CreatedAt)))
 	case sec.runsErr != nil && cs.LatestRunId != "":
 		d.Field("Last Run", cs.LatestRunId)
 	default:
@@ -214,7 +196,7 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 	} else if len(sec.runs) > 0 {
 		rows := make([][]string, 0, len(sec.runs))
 		for _, r := range sec.runs {
-			rows = append(rows, []string{r.Id, output.FormatEnum(r.Status), output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
+			rows = append(rows, []string{r.GetUid(), output.FormatEnum(r.Status), output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
 		}
 
 		d.Table("Runs", []string{"ID", "Status", "Created By", "Age"}, rows)
@@ -274,27 +256,27 @@ func changesInBrief(c *changesetv1.ComponentDiff) string {
 func nextSteps(cs *changesetv1.ChangeSet, latest *runv1.Run, sec csSections) []string {
 	var hints []string
 	if n := len(sec.diff.GetComponents()); n > 0 {
-		hints = append(hints, "To see every value, run: admiral changeset diff "+cs.Id)
+		hints = append(hints, "To see every value, run: admiral changeset diff "+cs.GetUid())
 	}
 
 	if sec.moreRuns {
 		hints = append(hints, fmt.Sprintf("Showing the %d most recent runs. To list them all, run: admiral run list %s --changeset %s",
-			recentRunsLimit, sec.where, cs.Id))
+			recentRunsLimit, sec.where, cs.GetUid()))
 	}
 
-	if cs.Status != changesetv1.ChangeSet_STATUS_OPEN {
+	if cs.Status != changesetv1.ChangeSet_OPEN {
 		return hints
 	}
 
 	switch {
 	case latest == nil && cs.LatestRunId == "":
-		hints = append(hints, "To plan it, run: admiral changeset plan "+cs.Id)
+		hints = append(hints, "To plan it, run: admiral changeset plan "+cs.GetUid())
 	case latest == nil:
-	case latest.Status == runv1.Run_STATUS_PLANNED:
-		hints = append(hints, "To apply it, run: admiral changeset apply "+cs.Id)
-	case latest.Status == runv1.Run_STATUS_FAILED:
-		hints = append(hints, "To see why the last run failed, run: admiral run describe "+latest.Id,
-			"To plan it again, run: admiral changeset plan "+cs.Id)
+	case latest.Status == runv1.Run_PLANNED:
+		hints = append(hints, "To apply it, run: admiral changeset apply "+cs.GetUid())
+	case latest.Status == runv1.Run_FAILED:
+		hints = append(hints, "To see why the last run failed, run: admiral run describe "+latest.GetUid(),
+			"To plan it again, run: admiral changeset plan "+cs.GetUid())
 	}
 
 	return hints

@@ -38,10 +38,10 @@ func throughSource(cmd *cobra.Command, c sourcev1.SourceAPIClient, nameOrID, nam
 		return through{}, err
 	}
 
-	if src.Status != sourcev1.Source_STATUS_READY {
+	if src.Status != sourcev1.Source_READY {
 		return through{}, cmderr.WithHint(
-			fmt.Errorf("source %s needs attention: %s", src.Name, src.StatusReason),
-			"Run 'admiral source get "+src.Name+"' to see why, then import again.")
+			fmt.Errorf("source %s needs attention: %s", src.GetName(), src.StatusReason),
+			"Run 'admiral source get "+src.GetName()+"' to see why, then import again.")
 	}
 
 	artifact, err = artifactIn(src, name, artifact)
@@ -53,7 +53,7 @@ func throughSource(cmd *cobra.Command, c sourcev1.SourceAPIClient, nameOrID, nam
 		// A repository's tags and branches do not depend on the path, and
 		// asking without one reads the same cached answer the console does.
 		versionsArtifact := artifact
-		if src.Kind == sourcev1.Source_KIND_GIT {
+		if src.Kind == sourcev1.Source_GIT {
 			versionsArtifact = ""
 		}
 
@@ -76,8 +76,8 @@ func throughSource(cmd *cobra.Command, c sourcev1.SourceAPIClient, nameOrID, nam
 	}
 
 	return through{
-		sourceID: src.Id, artifact: artifact, version: version,
-		label: fmt.Sprintf("%s %s from %s", what, version, src.Name),
+		sourceID: src.GetUid(), artifact: artifact, version: version,
+		label: fmt.Sprintf("%s %s from %s", what, version, src.GetName()),
 	}, nil
 }
 
@@ -88,16 +88,16 @@ func artifactIn(src *sourcev1.Source, name, artifact string) (string, error) {
 	artifact = strings.Trim(strings.TrimSpace(artifact), "/")
 
 	switch src.Kind {
-	case sourcev1.Source_KIND_GIT:
+	case sourcev1.Source_GIT:
 		return artifact, nil
-	case sourcev1.Source_KIND_HELM_REPO, sourcev1.Source_KIND_OCI_REGISTRY, sourcev1.Source_KIND_TERRAFORM_REGISTRY:
+	case sourcev1.Source_HELM_REPO, sourcev1.Source_OCI_REGISTRY, sourcev1.Source_TERRAFORM_REGISTRY:
 		if artifact == "" {
 			return name, nil
 		}
 
 		return artifact, nil
 	default:
-		return "", fmt.Errorf("source %s is of a kind this command cannot import from", src.Name)
+		return "", fmt.Errorf("source %s is of a kind this command cannot import from", src.GetName())
 	}
 }
 
@@ -105,7 +105,7 @@ func artifactIn(src *sourcev1.Source, name, artifact string) (string, error) {
 // component's origin names. A name that is not a component yet needs
 // --source, and a component published by hand is bumped by publishing.
 func originOf(ctx context.Context, c registryv1.RegistryAPIClient, name string) (sourceID, artifact string, err error) {
-	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{Component: name})
+	resp, err := c.GetComponent(ctx, &registryv1.GetComponentRequest{ResourceName: componentName(name)})
 	if status.Code(err) == codes.NotFound {
 		return "", "", cmderr.Usage("%s is not a component yet; name the source to import it from with --source", name)
 	}
@@ -137,7 +137,7 @@ func versionsOf(ctx context.Context, c sourcev1.SourceAPIClient, src *sourcev1.S
 	token := ""
 	for {
 		resp, err := c.ListSourceVersions(ctx, &sourcev1.ListSourceVersionsRequest{
-			SourceId: src.Id, Artifact: artifact, PageSize: 200, PageToken: token,
+			ResourceName: src.GetResourceName(), Artifact: artifact, PageSize: 200, PageToken: token,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("listing versions of %s: %w", artifact, err)
@@ -145,7 +145,7 @@ func versionsOf(ctx context.Context, c sourcev1.SourceAPIClient, src *sourcev1.S
 
 		for _, v := range resp.Versions {
 			detail := "version"
-			if v.Kind == sourcev1.SourceVersion_KIND_BRANCH {
+			if v.Kind == sourcev1.SourceVersion_BRANCH {
 				detail = "branch"
 			}
 

@@ -19,6 +19,7 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	"go.admiral.io/cli/internal/valuesfile"
@@ -26,7 +27,6 @@ import (
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
-	projectv1 "go.admiral.io/sdk/proto/admiral/api/project/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
@@ -69,28 +69,22 @@ describe is a human view. Use 'env get -o json' for the raw record.`,
 
 			ctx := cmd.Context()
 
-			envID, err := resolve.Environment(ctx, c.Environment(), c.Project(), appScope, name)
+			envName, err := resolve.Environment(ctx, c.Environment(), c.Project(), appScope, name)
 			if err != nil {
 				return err
 			}
 
 			envResp, err := c.Environment().GetEnvironment(ctx, &environmentv1.GetEnvironmentRequest{
-				EnvironmentId: envID,
+				ResourceName: envName,
 			})
 			if err != nil {
 				return err
 			}
 
-			e := envResp.Environment
+			e := envResp.GetEnvironment()
+			envName = e.GetResourceName()
 
-			appResp, err := c.Project().GetProject(ctx, &projectv1.GetProjectRequest{ProjectId: e.ProjectId})
-			if err != nil {
-				return fmt.Errorf("fetching project: %w", err)
-			}
-
-			app := appResp.Project
-
-			// The environment and its project are the view; the
+			// The environment is the view; the
 			// sections below are assembled from further reads. A section
 			// whose read fails (missing scope, endpoint not served) is
 			// rendered as unavailable rather than failing the describe.
@@ -102,20 +96,20 @@ describe is a human view. Use 'env get -o json' for the raw record.`,
 			g, gctx := errgroup.WithContext(ctx)
 			g.Go(func() error {
 				compResp, err := c.Environment().ListEnvironmentComponents(gctx, &environmentv1.ListEnvironmentComponentsRequest{
-					EnvironmentId: &envID,
-					PageSize:      100,
+					Parent:   envName,
+					PageSize: 100,
 				})
 
 				sec.compsErr = err
 				if err == nil {
 					sec.comps = compResp.Components
-					sec.values = componentValues(gctx, c, envID, sec.comps)
+					sec.values = componentValues(gctx, c, sec.comps)
 				}
 
 				return nil
 			})
 			g.Go(func() error {
-				sec.runs, sec.moreRuns, sec.runsErr = listRecentRuns(gctx, c, envID)
+				sec.runs, sec.moreRuns, sec.runsErr = listRecentRuns(gctx, c, envName)
 
 				ids := make([]string, 0, len(sec.runs))
 				for _, r := range sec.runs {
@@ -127,7 +121,7 @@ describe is a human view. Use 'env get -o json' for the raw record.`,
 				return nil
 			})
 			g.Go(func() error {
-				sec.openCS, sec.openCSErr = listOpenChangeSets(gctx, c, envID)
+				sec.openCS, sec.openCSErr = listOpenChangeSets(gctx, c, envName)
 				return nil
 			})
 			g.Go(func() error {
@@ -161,8 +155,8 @@ describe is a human view. Use 'env get -o json' for the raw record.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintDescribe(describeEnv(e, app, sec),
-				fmt.Sprintf("admiral env get %s/%s", app.Name, e.Name))
+			return p.PrintDescribe(describeEnv(e, sec),
+				"admiral env get "+names.EnvPath(e.GetResourceName()))
 		},
 	}
 
@@ -208,7 +202,7 @@ type setValues struct {
 	err   error
 }
 
-func componentValues(ctx context.Context, c sdkclient.AdmiralClient, envID string, comps []*environmentv1.EnvironmentComponent) map[string]setValues {
+func componentValues(ctx context.Context, c sdkclient.AdmiralClient, comps []*environmentv1.EnvironmentComponent) map[string]setValues {
 	if len(comps) > valuesLimit {
 		return nil
 	}
@@ -220,10 +214,10 @@ func componentValues(ctx context.Context, c sdkclient.AdmiralClient, envID strin
 	var g errgroup.Group
 	for _, comp := range comps {
 		g.Go(func() error {
-			v := readSetValues(ctx, c, envID, comp.Name)
+			v := readSetValues(ctx, c, comp.GetResourceName())
 
 			mu.Lock()
-			out[comp.Name] = v
+			out[comp.GetName()] = v
 			mu.Unlock()
 
 			return nil
@@ -235,10 +229,11 @@ func componentValues(ctx context.Context, c sdkclient.AdmiralClient, envID strin
 	return out
 }
 
-func readSetValues(ctx context.Context, c sdkclient.AdmiralClient, envID, comp string) setValues {
+// readSetValues reads one live component's values by its name,
+// projects/p/environments/e/components/c.
+func readSetValues(ctx context.Context, c sdkclient.AdmiralClient, comp string) setValues {
 	resp, err := c.Environment().GetEnvironmentComponentValues(ctx, &environmentv1.GetEnvironmentComponentValuesRequest{
-		EnvironmentId: envID,
-		Component:     comp,
+		ResourceName: comp,
 	})
 	if err != nil {
 		return setValues{err: err}
@@ -311,12 +306,13 @@ func (s envSections) permissionDenied() bool {
 }
 
 // describeEnv assembles the operator view from the pieces describe fetched.
-func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSections) *output.Describe {
-	comps, openCS, runs := sec.comps, sec.openCS, sec.runs
+func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe {
+	openCS, runs := sec.openCS, sec.runs
+	path := names.EnvPath(e.GetResourceName())
 	d := output.NewDescribe()
-	d.Field("Name", e.Name)
-	d.Field("Project", app.Name)
-	d.Field("ID", e.Id)
+	d.Field("Name", e.GetName())
+	d.Field("Project", names.Segment(e.GetResourceName(), "projects"))
+	d.Field("ID", e.GetUid())
 	d.Field("Description", e.Description)
 	d.Fields("Labels", output.LabelLines(e.Labels))
 	d.Field("Generation", strconv.FormatInt(e.Generation, 10))
@@ -325,7 +321,7 @@ func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSe
 	d.Field("Last Apply", lastApplyLine(e.LastApply, sec.lastApplyRun))
 
 	if r := applying(runs); r != nil {
-		d.Field("Applying", fmt.Sprintf("%s (%s) since %s ago", r.Id, r.ChangeSetId, output.FormatAge(r.GetApply().GetStartedAt())))
+		d.Field("Applying", fmt.Sprintf("%s (%s) since %s ago", r.GetUid(), r.GetChangeSetId(), output.FormatAge(r.GetApply().GetStartedAt())))
 	}
 
 	switch {
@@ -333,7 +329,7 @@ func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSe
 		d.Field("Last Run", unavailable)
 	case len(runs) > 0:
 		r := runs[0]
-		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", r.Id, output.FormatEnum(r.Status), output.FormatAge(r.CreatedAt)))
+		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", r.GetUid(), output.FormatEnum(r.Status), output.FormatAge(r.CreatedAt)))
 	default:
 		d.Field("Last Run", "")
 	}
@@ -341,32 +337,7 @@ func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSe
 	d.Field("Created", output.FormatDescribeTime(e.CreatedAt))
 	d.Field("Created By", output.FormatActorWithID(e.CreatedBy))
 
-	d.Section("Agents", func(b *output.Block) {
-		if len(e.Agents) == 0 {
-			b.Field("Count", "0")
-			return
-		}
-
-		rows := make([][]string, 0, len(e.Agents))
-		for _, a := range e.Agents {
-			name := sec.agentNames[a.AgentId]
-			if name == "" {
-				name = a.AgentId
-			}
-
-			// An infra agent's assignment has no Kubernetes settings.
-			k := a.GetKubernetes()
-			if k == nil {
-				rows = append(rows, []string{name, a.Id, "", "", ""})
-				continue
-			}
-
-			rows = append(rows, []string{name, a.Id,
-				k.GetDefaultNamespace(), optionalBool(k.CreateNamespaces), optionalBool(k.Prune)})
-		}
-
-		b.Table([]string{"Agent", "Assignment", "Namespace", "Create Namespaces", "Prune"}, rows)
-	})
+	describeAgents(d, e, sec.agentNames)
 
 	d.Section("Terraform", func(b *output.Block) {
 		b.Field("Engine", engineName(e.GetInfraEngine()))
@@ -384,51 +355,7 @@ func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSe
 		b.Fields("Groups", groups)
 	})
 
-	if sec.compsErr != nil {
-		d.Unavailable("Components", cmderr.Format(sec.compsErr))
-	} else {
-		d.Section("Components", func(b *output.Block) {
-			if len(comps) == 0 {
-				b.Field("Count", "0")
-				return
-			}
-
-			rows := make([][]string, 0, len(comps))
-			for _, c := range comps {
-				applied := ""
-				if c.LastApply != nil {
-					applied = output.FormatAge(c.LastApply.AppliedAt) + " ago"
-				}
-
-				behind := ""
-				if n := c.GetNewestMatching(); n != nil {
-					behind = n.GetReference()
-				}
-
-				rows = append(rows, []string{c.Name, output.FormatEnumKebab(c.Kind), resolve.VersionLabel(c.Version, sec.tags), applied, behind})
-			}
-
-			b.Table([]string{"Name", "Kind", "Version", "Applied", "Behind"}, rows)
-
-			for _, c := range comps {
-				v, ok := sec.values[c.Name]
-				if !ok {
-					continue
-				}
-
-				b.Block(c.Name, func(b *output.Block) { b.Field("Values", valuesInBrief(v)) })
-			}
-		})
-
-		if len(comps) > 0 {
-			name := "<component>"
-			if len(comps) == 1 {
-				name = comps[0].Name
-			}
-
-			d.Hint(fmt.Sprintf("To see a component's values, run: admiral env values %s/%s %s", app.Name, e.Name, name))
-		}
-	}
+	describeComponents(d, sec, path)
 
 	if sec.openCSErr != nil {
 		d.Unavailable("Open Changesets", cmderr.Format(sec.openCSErr))
@@ -441,7 +368,7 @@ func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSe
 
 			rows := make([][]string, 0, len(openCS))
 			for _, cs := range openCS {
-				rows = append(rows, []string{cs.Id, cs.Title, strconv.Itoa(int(cs.HeadRevision)),
+				rows = append(rows, []string{cs.GetUid(), cs.Title, strconv.Itoa(int(cs.HeadRevision)),
 					output.FormatActor(cs.CreatedBy), output.FormatAge(cs.CreatedAt)})
 			}
 
@@ -454,20 +381,20 @@ func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSe
 	} else {
 		rows := make([][]string, 0, len(runs))
 		for _, r := range runs {
-			rows = append(rows, []string{r.Id, output.FormatEnum(r.Status), r.ChangeSetId, sec.runTitles[r.ChangeSetId],
+			rows = append(rows, []string{r.GetUid(), output.FormatEnum(r.Status), r.ChangeSetId, sec.runTitles[r.ChangeSetId],
 				output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
 		}
 
 		d.Table("Recent Runs", []string{"ID", "Status", "Changeset", "Title", "Created By", "Age"}, rows)
 
 		if sec.moreRuns {
-			d.Hint(fmt.Sprintf("Showing the %d most recent runs. To list them all, run: admiral run list %s/%s",
-				recentRunsLimit, app.Name, e.Name))
+			d.Hint(fmt.Sprintf("Showing the %d most recent runs. To list them all, run: admiral run list %s",
+				recentRunsLimit, path))
 		}
 	}
 
 	if e.Hold != nil {
-		d.Hint(runcmd.HoldHint(e.Hold.ChangeSetId, sec.holdRun.GetId()))
+		d.Hint(runcmd.HoldHint(e.Hold.ChangeSetId, sec.holdRun.GetUid()))
 	}
 
 	if sec.permissionDenied() {
@@ -475,6 +402,90 @@ func describeEnv(e *environmentv1.Environment, app *projectv1.Project, sec envSe
 	}
 
 	return d
+}
+
+// describeAgents is the Agents section, each agent by its name where it
+// could be read.
+func describeAgents(d *output.Describe, e *environmentv1.Environment, agentNames map[string]string) {
+	d.Section("Agents", func(b *output.Block) {
+		if len(e.Agents) == 0 {
+			b.Field("Count", "0")
+			return
+		}
+
+		rows := make([][]string, 0, len(e.Agents))
+		for _, a := range e.Agents {
+			name := agentNames[a.AgentId]
+			if name == "" {
+				name = a.AgentId
+			}
+
+			// An infra agent's assignment has no Kubernetes settings.
+			k := a.GetKubernetes()
+			if k == nil {
+				rows = append(rows, []string{name, a.Id, "", "", ""})
+				continue
+			}
+
+			rows = append(rows, []string{name, a.Id,
+				k.GetDefaultNamespace(), optionalBool(k.CreateNamespaces), optionalBool(k.Prune)})
+		}
+
+		b.Table([]string{"Agent", "Assignment", "Namespace", "Create Namespaces", "Prune"}, rows)
+	})
+}
+
+// describeComponents is the Components section and the values hint after
+// it.
+func describeComponents(d *output.Describe, sec envSections, path string) {
+	if sec.compsErr != nil {
+		d.Unavailable("Components", cmderr.Format(sec.compsErr))
+		return
+	}
+
+	d.Section("Components", func(b *output.Block) {
+		if len(sec.comps) == 0 {
+			b.Field("Count", "0")
+			return
+		}
+
+		rows := make([][]string, 0, len(sec.comps))
+		for _, c := range sec.comps {
+			applied := ""
+			if c.LastApply != nil {
+				applied = output.FormatAge(c.LastApply.AppliedAt) + " ago"
+			}
+
+			behind := ""
+			if n := c.GetNewestMatching(); n != nil {
+				behind = n.GetReference()
+			}
+
+			rows = append(rows, []string{c.GetName(), output.FormatEnumKebab(c.Kind), resolve.VersionLabel(c.Version, sec.tags), applied, behind})
+		}
+
+		b.Table([]string{"Name", "Kind", "Version", "Applied", "Behind"}, rows)
+
+		for _, c := range sec.comps {
+			comp := c.GetName()
+
+			v, ok := sec.values[comp]
+			if !ok {
+				continue
+			}
+
+			b.Block(comp, func(b *output.Block) { b.Field("Values", valuesInBrief(v)) })
+		}
+	})
+
+	if len(sec.comps) > 0 {
+		name := "<component>"
+		if len(sec.comps) == 1 {
+			name = sec.comps[0].GetName()
+		}
+
+		d.Hint(fmt.Sprintf("To see a component's values, run: admiral env values %s %s", path, name))
+	}
 }
 
 // unavailable marks a top-block field whose backing read failed.
@@ -487,7 +498,7 @@ func holdLine(h *environmentv1.Hold, r *runv1.Run) string {
 
 	by := h.ChangeSetId
 	if r != nil {
-		by += " (" + r.Id + ")"
+		by += " (" + r.GetUid() + ")"
 	}
 
 	return fmt.Sprintf("held by %s since %s ago", by, output.FormatAge(h.HeldAt))
@@ -509,7 +520,7 @@ func lastApplyLine(l *environmentv1.LastApply, r *runv1.Run) string {
 // applying is the run applying now, if any.
 func applying(runs []*runv1.Run) *runv1.Run {
 	for _, r := range runs {
-		if r.Status == runv1.Run_STATUS_APPLYING {
+		if r.Status == runv1.Run_APPLYING {
 			return r
 		}
 	}
@@ -525,7 +536,7 @@ func runOr(ctx context.Context, c sdkclient.AdmiralClient, runID, changeSetID st
 		return latestRun(ctx, c, changeSetID)
 	}
 
-	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{RunId: runID})
+	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(runID)})
 	if err != nil {
 		return nil
 	}
@@ -536,12 +547,12 @@ func runOr(ctx context.Context, c sdkclient.AdmiralClient, runID, changeSetID st
 // latestRun is a changeset's newest run, or nil when it has none or cannot
 // be read.
 func latestRun(ctx context.Context, c sdkclient.AdmiralClient, changeSetID string) *runv1.Run {
-	cs, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ChangeSetId: changeSetID})
+	cs, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(changeSetID)})
 	if err != nil || cs.GetChangeSet().GetLatestRunId() == "" {
 		return nil
 	}
 
-	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{RunId: cs.GetChangeSet().GetLatestRunId()})
+	r, err := c.Run().GetRun(ctx, &runv1.GetRunRequest{ResourceName: names.Run(cs.GetChangeSet().GetLatestRunId())})
 	if err != nil {
 		return nil
 	}
@@ -557,30 +568,36 @@ func optionalBool(b *bool) string {
 	return strconv.FormatBool(*b)
 }
 
-// agentNames reads each assigned agent for its name. An agent the caller
-// cannot read is shown by id.
+// agentNames reads the assigned agents for their names, keyed by uid, in
+// one uid-filtered list. An agent the caller cannot read is shown by uid.
 func agentNames(ctx context.Context, c sdkclient.AdmiralClient, assigned []*environmentv1.AgentAssignment) map[string]string {
-	names := make(map[string]string, len(assigned))
+	uids := make([]string, 0, len(assigned))
 	for _, a := range assigned {
-		resp, err := c.Agent().GetAgent(ctx, &agentv1.GetAgentRequest{AgentId: a.AgentId})
-		if err == nil {
-			names[a.AgentId] = resp.Agent.GetName()
-		}
+		uids = append(uids, a.GetAgentId())
 	}
 
-	return names
+	out := make(map[string]string, len(assigned))
+	if len(uids) == 0 || len(uids) > filter.MaxComparisons {
+		return out
+	}
+
+	resp, err := c.Agent().ListAgents(ctx, &agentv1.ListAgentsRequest{Filter: filter.AnyOf("uid", uids), PageSize: filter.MaxComparisons})
+	if err != nil {
+		return out
+	}
+
+	for _, a := range resp.GetAgents() {
+		out[a.GetUid()] = a.GetName()
+	}
+
+	return out
 }
 
 // listRecentRuns is the environment's newest runs, and whether older ones
 // exist.
-func listRecentRuns(ctx context.Context, c sdkclient.AdmiralClient, envID string) ([]*runv1.Run, bool, error) {
-	f, err := filter.Eq("environment_id", envID)
-	if err != nil {
-		return nil, false, err
-	}
-
+func listRecentRuns(ctx context.Context, c sdkclient.AdmiralClient, envName string) ([]*runv1.Run, bool, error) {
 	resp, err := c.Run().ListRuns(ctx, &runv1.ListRunsRequest{
-		Filter:   f,
+		Parent:   envName,
 		PageSize: recentRunsLimit,
 	})
 	if err != nil {
@@ -590,16 +607,11 @@ func listRecentRuns(ctx context.Context, c sdkclient.AdmiralClient, envID string
 	return resp.Runs, resp.NextPageToken != "", nil
 }
 
-func listOpenChangeSets(ctx context.Context, c sdkclient.AdmiralClient, envID string) ([]*changesetv1.ChangeSet, error) {
-	f, err := filter.Eq("status", changesetv1.ChangeSet_STATUS_OPEN.String())
-	if err != nil {
-		return nil, err
-	}
-
+func listOpenChangeSets(ctx context.Context, c sdkclient.AdmiralClient, envName string) ([]*changesetv1.ChangeSet, error) {
 	resp, err := c.ChangeSet().ListChangeSets(ctx, &changesetv1.ListChangeSetsRequest{
-		EnvironmentId: envID,
-		Filter:        f,
-		PageSize:      50,
+		Parent:   envName,
+		Filter:   filter.Enum("status", changesetv1.ChangeSet_OPEN.String()),
+		PageSize: 50,
 	})
 	if err != nil {
 		return nil, err

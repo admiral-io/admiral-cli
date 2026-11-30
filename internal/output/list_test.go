@@ -197,13 +197,13 @@ func TestParseFormat_Name(t *testing.T) {
 }
 
 func TestFormatEnum(t *testing.T) {
-	// Nested enums carry only the field's prefix: Run.Status is STATUS_*.
-	require.Equal(t, "NoChanges", FormatEnum(runv1.Run_STATUS_NO_CHANGES))
-	require.Equal(t, "Applied", FormatEnum(runv1.Run_STATUS_APPLIED))
+	// Enum values are unprefixed; only the zero value keeps one.
+	require.Equal(t, "NoChanges", FormatEnum(runv1.Run_NO_CHANGES))
+	require.Equal(t, "Applied", FormatEnum(runv1.Run_APPLIED))
 	require.Equal(t, None, FormatEnum(runv1.Run_STATUS_UNSPECIFIED))
-	require.Equal(t, "open", FormatEnumKebab(changesetv1.ChangeSet_STATUS_OPEN))
-	require.Equal(t, "agent-offline", FormatEnumKebab(agentv1.WaitReason_WAIT_REASON_AGENT_OFFLINE))
-	require.Equal(t, "ssh-key", FormatEnumKebab(credentialv1.Credential_TYPE_SSH_KEY))
+	require.Equal(t, "open", FormatEnumKebab(changesetv1.ChangeSet_OPEN))
+	require.Equal(t, "agent-offline", FormatEnumKebab(agentv1.WaitReason_AGENT_OFFLINE))
+	require.Equal(t, "ssh-key", FormatEnumKebab(credentialv1.Credential_SSH_KEY))
 	require.Equal(t, None, FormatEnumKebab(credentialv1.Credential_TYPE_UNSPECIFIED))
 }
 
