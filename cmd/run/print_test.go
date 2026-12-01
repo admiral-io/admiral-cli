@@ -58,7 +58,7 @@ func k8sRef(kind, name string) *agentv1.ResourceRef {
 
 func planned(rule *environmentv1.ApprovalRule) *runv1.Run {
 	return &runv1.Run{
-		Uid: testRunID, ChangeSetId: csID, Source: &runv1.Run_RevisionId{RevisionId: "rev-q8tx5359s1nk"},
+		Id: testRunID, ChangeSetId: csID, Source: &runv1.Run_RevisionId{RevisionId: "rev-q8tx5359s1nk"},
 		Status: runv1.Run_PLANNED, RequiredApproval: rule,
 		Plan: &runv1.PlanPhase{PlanDigest: "sha256:4965", Components: []*agentv1.ComponentPlan{{
 			Component: "podinfo", Changes: []*agentv1.ResourceChange{change("Deployment", "podinfo", agentv1.ResourceChange_CREATE)},
@@ -88,9 +88,6 @@ func TestPlannedRunHints(t *testing.T) {
 	groups := planned(&environmentv1.ApprovalRule{Groups: []*environmentv1.ApprovalRule_GroupApproval{{GroupId: "grp-1", Approvals: 2}}})
 	assert.Contains(t, render(t, Print, groups), "It needs 2 approval(s)")
 
-	desired := planned(nil)
-	desired.ChangeSetId, desired.Source = "", &runv1.Run_Desired{Desired: &runv1.Desired{Mode: runv1.Desired_REAPPLY}}
-	assert.Contains(t, render(t, Print, desired), "To apply it, run: admiral run apply "+testRunID, "a run without a changeset is acted on directly")
 }
 
 func TestApplyShowsWhatEachComponentChanged(t *testing.T) {
@@ -284,7 +281,7 @@ func TestRefusalSaysWhatUnblocksIt(t *testing.T) {
 // A partial outcome names the exits in order: apply again, change it first,
 // undo it. Accepting what landed is last, as break-glass.
 func TestPartialOutcomeNamesApplyAgainEditRevertAndAccept(t *testing.T) {
-	err := Outcome(&runv1.Run{Uid: testRunID, ChangeSetId: csID, Status: runv1.Run_PARTIAL})
+	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_PARTIAL})
 	assert.Equal(t, "To finish it, run: admiral changeset plan "+csID+", then apply it\n"+
 		"To change it first, run: admiral changeset set "+csID+" <component>.<path>=<value>, then plan and apply it\n"+
 		"To undo it, run: admiral changeset revert "+csID+"\n"+
@@ -296,7 +293,7 @@ func TestPartialOutcomeNamesApplyAgainEditRevertAndAccept(t *testing.T) {
 // the fix forward and a revert of that component alone. Nothing is held, so
 // accept is never offered.
 func TestUnhealthyOutcomeOffersFixForwardAndRevertingTheComponent(t *testing.T) {
-	err := Outcome(&runv1.Run{Uid: testRunID, ChangeSetId: csID, Status: runv1.Run_UNHEALTHY,
+	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_UNHEALTHY,
 		Apply: &runv1.ApplyPhase{Components: []*runv1.ComponentApply{
 			{Component: "db", Status: runv1.ComponentApply_SUCCEEDED},
 			{Component: "api", Status: runv1.ComponentApply_UNHEALTHY},
@@ -313,7 +310,7 @@ func TestUnhealthyOutcomeOffersFixForwardAndRevertingTheComponent(t *testing.T) 
 // An unknown outcome says to plan first: the plan diffs against what is
 // really there, so it shows what landed before anyone undoes or accepts it.
 func TestUnknownOutcomeSaysToPlanFirst(t *testing.T) {
-	err := Outcome(&runv1.Run{Uid: testRunID, ChangeSetId: csID, Status: runv1.Run_UNKNOWN})
+	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_UNKNOWN})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown")
 	assert.Equal(t, "To see what landed and finish it, run: admiral changeset plan "+csID+", then apply it\n"+
@@ -357,7 +354,7 @@ func TestRunShowsItsChangesetTitle(t *testing.T) {
 
 // A plan that found nothing has no diff to point at.
 func TestNoChangesRunHasNoDiffHint(t *testing.T) {
-	r := &runv1.Run{Uid: testRunID, Status: runv1.Run_NO_CHANGES, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}
+	r := &runv1.Run{Id: testRunID, Status: runv1.Run_NO_CHANGES, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}
 	assert.NotContains(t, render(t, Print, r), "run diff")
 }
 

@@ -136,7 +136,7 @@ uploaded.`,
 			out, err := valuesfile.Render(tree, valuesfile.Header{
 				ChangeSet:  csID,
 				Component:  comp,
-				Revision:   resp.HeadRevision,
+				Revision:   resp.LatestRevisionNumber,
 				BaseDigest: resp.BaseDigest,
 			})
 			if err != nil {
@@ -235,8 +235,8 @@ func renderEffective(tree map[string]any, csID, comp string, sources []*changese
 	labels := map[string]string{}
 
 	for _, src := range sources {
-		keys := make([]string, 0, len(src.GetPathSegments()))
-		for _, seg := range src.GetPathSegments() {
+		keys := make([]string, 0, len(src.GetPath().GetSegments()))
+		for _, seg := range src.GetPath().GetSegments() {
 			keys = append(keys, seg.GetKey())
 		}
 

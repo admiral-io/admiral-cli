@@ -312,16 +312,15 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 	d := output.NewDescribe()
 	d.Field("Name", e.GetName())
 	d.Field("Project", names.Segment(e.GetResourceName(), "projects"))
-	d.Field("ID", e.GetUid())
+	d.Field("ID", e.GetId())
 	d.Field("Description", e.Description)
 	d.Fields("Labels", output.LabelLines(e.Labels))
 	d.Field("Generation", strconv.FormatInt(e.Generation, 10))
-	d.Field("Tracking", trackingName(e.GetTracking()))
 	d.Field("Hold", holdLine(e.Hold, sec.holdRun))
 	d.Field("Last Apply", lastApplyLine(e.LastApply, sec.lastApplyRun))
 
 	if r := applying(runs); r != nil {
-		d.Field("Applying", fmt.Sprintf("%s (%s) since %s ago", r.GetUid(), r.GetChangeSetId(), output.FormatAge(r.GetApply().GetStartedAt())))
+		d.Field("Applying", fmt.Sprintf("%s (%s) since %s ago", r.GetId(), r.GetChangeSetId(), output.FormatAge(r.GetApply().GetStartedAt())))
 	}
 
 	switch {
@@ -329,7 +328,7 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 		d.Field("Last Run", unavailable)
 	case len(runs) > 0:
 		r := runs[0]
-		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", r.GetUid(), output.FormatEnum(r.Status), output.FormatAge(r.CreatedAt)))
+		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", r.GetId(), output.FormatEnum(r.Status), output.FormatAge(r.CreatedAt)))
 	default:
 		d.Field("Last Run", "")
 	}
@@ -340,8 +339,8 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 	describeAgents(d, e, sec.agentNames)
 
 	d.Section("Terraform", func(b *output.Block) {
-		b.Field("Engine", engineName(e.GetInfraEngine()))
-		b.Field("Backend", backendName(e.GetInfraBackend()))
+		b.Field("Engine", engineName(infraSettings(e).GetEngine()))
+		b.Field("Backend", backendName(infraSettings(e).GetBackend()))
 	})
 
 	d.Section("Approval", func(b *output.Block) {
@@ -368,7 +367,7 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 
 			rows := make([][]string, 0, len(openCS))
 			for _, cs := range openCS {
-				rows = append(rows, []string{cs.GetUid(), cs.Title, strconv.Itoa(int(cs.HeadRevision)),
+				rows = append(rows, []string{cs.GetId(), cs.Title, cs.GetLatestRevisionId(),
 					output.FormatActor(cs.CreatedBy), output.FormatAge(cs.CreatedAt)})
 			}
 
@@ -381,7 +380,7 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 	} else {
 		rows := make([][]string, 0, len(runs))
 		for _, r := range runs {
-			rows = append(rows, []string{r.GetUid(), output.FormatEnum(r.Status), r.ChangeSetId, sec.runTitles[r.ChangeSetId],
+			rows = append(rows, []string{r.GetId(), output.FormatEnum(r.Status), r.ChangeSetId, sec.runTitles[r.ChangeSetId],
 				output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
 		}
 
@@ -394,7 +393,7 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 	}
 
 	if e.Hold != nil {
-		d.Hint(runcmd.HoldHint(e.Hold.ChangeSetId, sec.holdRun.GetUid()))
+		d.Hint(runcmd.HoldHint(e.Hold.ChangeSetId, sec.holdRun.GetId()))
 	}
 
 	if sec.permissionDenied() {
@@ -421,7 +420,7 @@ func describeAgents(d *output.Describe, e *environmentv1.Environment, agentNames
 			}
 
 			// An infra agent's assignment has no Kubernetes settings.
-			k := a.GetKubernetes()
+			k := a.GetSettings().GetKubernetes()
 			if k == nil {
 				rows = append(rows, []string{name, a.Id, "", "", ""})
 				continue
@@ -456,15 +455,10 @@ func describeComponents(d *output.Describe, sec envSections, path string) {
 				applied = output.FormatAge(c.LastApply.AppliedAt) + " ago"
 			}
 
-			behind := ""
-			if n := c.GetNewestMatching(); n != nil {
-				behind = n.GetReference()
-			}
-
-			rows = append(rows, []string{c.GetName(), output.FormatEnumKebab(c.Kind), resolve.VersionLabel(c.Version, sec.tags), applied, behind})
+			rows = append(rows, []string{c.GetName(), output.FormatEnumKebab(c.Kind), resolve.VersionLabel(c.Version, sec.tags), applied})
 		}
 
-		b.Table([]string{"Name", "Kind", "Version", "Applied", "Behind"}, rows)
+		b.Table([]string{"Name", "Kind", "Version", "Applied"}, rows)
 
 		for _, c := range sec.comps {
 			comp := c.GetName()
@@ -498,7 +492,7 @@ func holdLine(h *environmentv1.Hold, r *runv1.Run) string {
 
 	by := h.ChangeSetId
 	if r != nil {
-		by += " (" + r.GetUid() + ")"
+		by += " (" + r.GetId() + ")"
 	}
 
 	return fmt.Sprintf("held by %s since %s ago", by, output.FormatAge(h.HeldAt))
@@ -568,8 +562,8 @@ func optionalBool(b *bool) string {
 	return strconv.FormatBool(*b)
 }
 
-// agentNames reads the assigned agents for their names, keyed by uid, in
-// one uid-filtered list. An agent the caller cannot read is shown by uid.
+// agentNames reads the assigned agents for their names, keyed by id, in
+// one id-filtered list. An agent the caller cannot read is shown by id.
 func agentNames(ctx context.Context, c sdkclient.AdmiralClient, assigned []*environmentv1.AgentAssignment) map[string]string {
 	uids := make([]string, 0, len(assigned))
 	for _, a := range assigned {
@@ -581,13 +575,13 @@ func agentNames(ctx context.Context, c sdkclient.AdmiralClient, assigned []*envi
 		return out
 	}
 
-	resp, err := c.Agent().ListAgents(ctx, &agentv1.ListAgentsRequest{Filter: filter.AnyOf("uid", uids), PageSize: filter.MaxComparisons})
+	resp, err := c.Agent().ListAgents(ctx, &agentv1.ListAgentsRequest{Filter: filter.AnyOf("id", uids), PageSize: filter.MaxComparisons})
 	if err != nil {
 		return out
 	}
 
 	for _, a := range resp.GetAgents() {
-		out[a.GetUid()] = a.GetName()
+		out[a.GetId()] = a.GetName()
 	}
 
 	return out

@@ -13,6 +13,6 @@ var projectTable = output.Table[*projectv1.Project]{
 	{Header: "DESCRIPTION", Truncate: 40, Cell: func(a *projectv1.Project) string { return a.Description }},
 	{Header: "LABELS", Cell: func(a *projectv1.Project) string { return output.FormatLabels(a.Labels) }},
 	{Header: "AGE", Cell: func(a *projectv1.Project) string { return output.FormatAge(a.CreatedAt) }},
-	{Header: "ID", Wide: true, Cell: func(a *projectv1.Project) string { return a.GetUid() }},
+	{Header: "ID", Wide: true, Cell: func(a *projectv1.Project) string { return a.GetId() }},
 	{Header: "CREATED BY", Wide: true, Cell: func(a *projectv1.Project) string { return output.FormatActor(a.CreatedBy) }},
 }

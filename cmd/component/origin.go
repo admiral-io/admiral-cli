@@ -141,10 +141,10 @@ func originTo(cmd *cobra.Command, c sourcev1.SourceAPIClient, name, source, arti
 		return nil, nil, err
 	}
 
-	names[src.GetUid()] = src.GetName()
+	names[src.GetId()] = src.GetName()
 
 	return &registryv1.ComponentOrigin{Kind: &registryv1.ComponentOrigin_Source{Source: &registryv1.SourceOrigin{
-		SourceId: src.GetUid(), Artifact: artifact,
+		SourceId: src.GetId(), Artifact: artifact,
 	}}}, names, nil
 }
 
@@ -183,7 +183,7 @@ func originLabel(o *registryv1.ComponentOrigin, names map[string]string) string 
 }
 
 // sourceNames names the sources the components' origins point at, so a
-// table shows argo-helm rather than an ID. The sources are read by uid, at
+// table shows argo-helm rather than an ID. The sources are read by id, at
 // most filter.MaxComparisons a call. A failure leaves the IDs.
 func sourceNames(cmd *cobra.Command, c sourcev1.SourceAPIClient, comps ...*registryv1.Component) map[string]string {
 	names := map[string]string{}
@@ -198,14 +198,14 @@ func sourceNames(cmd *cobra.Command, c sourcev1.SourceAPIClient, comps ...*regis
 
 	for batch := range slices.Chunk(uids, filter.MaxComparisons) {
 		resp, err := c.ListSources(cmd.Context(), &sourcev1.ListSourcesRequest{
-			Filter: filter.AnyOf("uid", batch), PageSize: filter.MaxComparisons,
+			Filter: filter.AnyOf("id", batch), PageSize: filter.MaxComparisons,
 		})
 		if err != nil {
 			return names
 		}
 
 		for _, s := range resp.GetSources() {
-			names[s.GetUid()] = s.GetName()
+			names[s.GetId()] = s.GetName()
 		}
 	}
 

@@ -12,10 +12,10 @@ import (
 // create. The style guide's ENTRIES column waits on the API: a ChangeSet
 // carries no entry count.
 var changeSetTable = output.Table[*changesetv1.ChangeSet]{
-	{Header: "ID", Cell: func(c *changesetv1.ChangeSet) string { return c.GetUid() }},
+	{Header: "ID", Cell: func(c *changesetv1.ChangeSet) string { return c.GetId() }},
 	{Header: "TITLE", Truncate: 40, Cell: func(c *changesetv1.ChangeSet) string { return c.Title }},
 	{Header: "STATUS", Cell: func(c *changesetv1.ChangeSet) string { return output.FormatEnumKebab(c.Status) }},
-	{Header: "REVISION", Cell: func(c *changesetv1.ChangeSet) string { return strconv.Itoa(int(c.HeadRevision)) }},
+	{Header: "REVISION", Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(c.LatestRevisionId) }},
 	{Header: "AGE", Cell: func(c *changesetv1.ChangeSet) string { return output.FormatAge(c.CreatedAt) }},
 	{Header: "ENVIRONMENT", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(names.EnvPath(c.GetResourceName())) }},
 	{Header: "CREATED-BY", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.FormatActor(c.CreatedBy) }},
@@ -30,7 +30,7 @@ var revisionTable = output.Table[*changesetv1.Revision]{
 	{Header: "ENTRIES", Cell: func(r *changesetv1.Revision) string { return strconv.Itoa(len(r.Entries)) }},
 	{Header: "VIOLATIONS", Cell: func(r *changesetv1.Revision) string { return strconv.Itoa(len(r.Violations)) }},
 	{Header: "AGE", Cell: func(r *changesetv1.Revision) string { return output.FormatAge(r.CreatedAt) }},
-	{Header: "CAUSE", Wide: true, Cell: func(r *changesetv1.Revision) string { return output.FormatEnumKebab(r.Cause) }},
-	{Header: "BASE-GENERATION", Wide: true, Cell: func(r *changesetv1.Revision) string { return strconv.FormatInt(r.BaseGeneration, 10) }},
+	{Header: "TRIGGER", Wide: true, Cell: func(r *changesetv1.Revision) string { return output.FormatEnumKebab(r.Trigger) }},
+	{Header: "ENVIRONMENT-GENERATION", Wide: true, Cell: func(r *changesetv1.Revision) string { return strconv.FormatInt(r.EnvironmentGeneration, 10) }},
 	{Header: "CREATED-BY", Wide: true, Cell: func(r *changesetv1.Revision) string { return output.FormatActor(r.CreatedBy) }},
 }

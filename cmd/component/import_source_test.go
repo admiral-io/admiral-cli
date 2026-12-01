@@ -30,7 +30,7 @@ type sourceClient struct {
 }
 
 func (c *sourceClient) ListSources(_ context.Context, req *sourcev1.ListSourcesRequest, _ ...grpc.CallOption) (*sourcev1.ListSourcesResponse, error) {
-	if req.Filter == "" || strings.Contains(req.Filter, `"`+c.source.Uid+`"`) {
+	if req.Filter == "" || strings.Contains(req.Filter, `"`+c.source.Id+`"`) {
 		return &sourcev1.ListSourcesResponse{Sources: []*sourcev1.Source{c.source}}, nil
 	}
 
@@ -38,7 +38,7 @@ func (c *sourceClient) ListSources(_ context.Context, req *sourcev1.ListSourcesR
 }
 
 func (c *sourceClient) GetSource(_ context.Context, req *sourcev1.GetSourceRequest, _ ...grpc.CallOption) (*sourcev1.GetSourceResponse, error) {
-	if req.GetResourceName() != c.source.GetResourceName() && req.GetResourceName() != "sources/"+c.source.GetUid() {
+	if req.GetResourceName() != c.source.GetResourceName() && req.GetResourceName() != "sources/"+c.source.GetId() {
 		return nil, status.Error(codes.NotFound, "source not found")
 	}
 
@@ -57,7 +57,7 @@ func (c *sourceClient) ListSourceVersions(_ context.Context, req *sourcev1.ListS
 }
 
 func sourceOf(kind sourcev1.Source_Kind, location string) *sourcev1.Source {
-	return &sourcev1.Source{Uid: "src-000000000001", ResourceName: "sources/upstream", Name: "upstream", Kind: kind, Location: location, Status: sourcev1.Source_READY}
+	return &sourcev1.Source{Id: "src-000000000001", ResourceName: "sources/upstream", Name: "upstream", Kind: kind, Location: location, Status: sourcev1.Source_READY}
 }
 
 // scripted is a command whose stdin is answered and whose session is
@@ -171,7 +171,7 @@ func TestThroughSourceNeverGuessesTheVersion(t *testing.T) {
 }
 
 // A source is read by its name and its versions listed on it; the import
-// carries the source's uid.
+// carries the source's id.
 func TestThroughSourceAddressesTheSourceByName(t *testing.T) {
 	cmd, _ := scripted(t, nil)
 	c := &sourceClient{source: sourceOf(sourcev1.Source_HELM_REPO, "https://charts.jetstack.io"), versions: []*sourcev1.SourceVersion{{Name: "v1"}}}

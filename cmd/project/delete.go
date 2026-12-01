@@ -52,7 +52,7 @@ name to confirm, or pass --yes to skip the prompt.`,
 				return err
 			}
 
-			// The confirmation is typed by name, never by uid.
+			// The confirmation is typed by name, never by id.
 			name := names.Last(full)
 
 			prompt := fmt.Sprintf("Deleting %s is not reversible.", name)

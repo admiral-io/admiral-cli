@@ -67,7 +67,7 @@ describe is a human view. Use 'agent get -o json' for the raw record.`,
 func describeAgent(ctx context.Context, c sdkclient.AdmiralClient, a *agentv1.Agent) (*output.Describe, error) {
 	d := output.NewDescribe()
 	d.Field("Name", a.GetName())
-	d.Field("ID", a.GetUid())
+	d.Field("ID", a.GetId())
 	d.Field("Kind", output.FormatEnumKebab(a.GetKind()))
 	d.Field("Health", output.FormatEnum(a.GetHealth()))
 	d.Field("Last Seen", lastSeen(a))

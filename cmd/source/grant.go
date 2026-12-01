@@ -7,8 +7,8 @@ import (
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
 )
 
-// credentialUID is the uid a source's credential_id holds, for a credential
-// named by name or uid.
+// credentialUID is the id a source's credential_id holds, for a credential
+// named by name or id.
 func credentialUID(ctx context.Context, c credentialv1.CredentialAPIClient, ref string) (string, error) {
 	if resolve.IsID("cred", ref) {
 		return ref, nil
@@ -24,5 +24,5 @@ func credentialUID(ctx context.Context, c credentialv1.CredentialAPIClient, ref 
 		return "", err
 	}
 
-	return resp.GetCredential().GetUid(), nil
+	return resp.GetCredential().GetId(), nil
 }

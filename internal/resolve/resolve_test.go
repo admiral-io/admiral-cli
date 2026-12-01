@@ -83,7 +83,7 @@ func TestIsID(t *testing.T) {
 }
 
 func TestProject_NameIsReadByName(t *testing.T) {
-	c := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
+	c := &projectClient{projects: []*projectv1.Project{{Id: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
 	name, err := Project(context.Background(), c, "shop")
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop", name)
@@ -106,11 +106,11 @@ func TestProject_NameTypoNamesTheRemedy(t *testing.T) {
 }
 
 func TestProject_UIDIsLookedUp(t *testing.T) {
-	c := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
+	c := &projectClient{projects: []*projectv1.Project{{Id: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
 	name, err := Project(context.Background(), c, projectUID)
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop", name)
-	require.Equal(t, `uid = "prj-7q2k9m4x8p1c"`, c.filter)
+	require.Equal(t, `id = "prj-7q2k9m4x8p1c"`, c.filter)
 }
 
 func TestProject_Empty(t *testing.T) {
@@ -131,12 +131,12 @@ func TestProject_UIDNotFound(t *testing.T) {
 }
 
 func TestEnvironment_UIDNeedsNoProject(t *testing.T) {
-	envs := &envClient{envs: []*environmentv1.Environment{{Uid: envUID, ResourceName: "projects/shop/environments/prod", Name: "prod"}}}
+	envs := &envClient{envs: []*environmentv1.Environment{{Id: envUID, ResourceName: "projects/shop/environments/prod", Name: "prod"}}}
 	name, err := Environment(context.Background(), envs, noCalls, "", envUID)
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop/environments/prod", name)
 	require.Equal(t, "projects/-", envs.parent, "a uid is looked up across projects")
-	require.Equal(t, `uid = "env-3h8w1n6r0t5z"`, envs.filter)
+	require.Equal(t, `id = "env-3h8w1n6r0t5z"`, envs.filter)
 }
 
 func TestEnvironment_NameNeedsProject(t *testing.T) {
@@ -147,13 +147,13 @@ func TestEnvironment_NameNeedsProject(t *testing.T) {
 }
 
 func TestEnvironment_NameIsReadByName(t *testing.T) {
-	envs := &envClient{envs: []*environmentv1.Environment{{Uid: envUID, ResourceName: "projects/shop/environments/prod", Name: "prod"}}}
+	envs := &envClient{envs: []*environmentv1.Environment{{Id: envUID, ResourceName: "projects/shop/environments/prod", Name: "prod"}}}
 	name, err := Environment(context.Background(), envs, noCalls, "shop", "prod")
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop/environments/prod", name)
 	require.Equal(t, []string{"projects/shop/environments/prod"}, envs.got)
 
-	projects := &projectClient{projects: []*projectv1.Project{{Uid: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
+	projects := &projectClient{projects: []*projectv1.Project{{Id: projectUID, ResourceName: "projects/shop", Name: "shop"}}}
 	name, err = Environment(context.Background(), envs, projects, projectUID, "prod")
 	require.NoError(t, err)
 	require.Equal(t, "projects/shop/environments/prod", name, "the project may be a uid")

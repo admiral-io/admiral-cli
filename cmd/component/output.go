@@ -22,7 +22,7 @@ func componentTableWith(names map[string]string) output.Table[*registryv1.Compon
 		{Header: "DESCRIPTION", Truncate: 40, Cell: func(c *registryv1.Component) string { return c.Description }},
 		{Header: "LABELS", Cell: func(c *registryv1.Component) string { return output.FormatLabels(c.Labels) }},
 		{Header: "AGE", Cell: func(c *registryv1.Component) string { return output.FormatAge(c.CreatedAt) }},
-		{Header: "ID", Wide: true, Cell: func(c *registryv1.Component) string { return c.GetUid() }},
+		{Header: "ID", Wide: true, Cell: func(c *registryv1.Component) string { return c.GetId() }},
 		{Header: "CREATED-BY", Wide: true, Cell: func(c *registryv1.Component) string { return output.FormatActor(c.CreatedBy) }},
 	}
 }
@@ -35,7 +35,7 @@ var versionTable = output.Table[*registryv1.Version]{
 	{Header: "STATUS", Cell: func(v *registryv1.Version) string { return output.FormatEnumKebab(v.Status) }},
 	{Header: "FINDINGS", Cell: func(v *registryv1.Version) string { return formatFindingCount(v.Findings) }},
 	{Header: "AGE", Cell: func(v *registryv1.Version) string { return output.FormatAge(v.CreatedAt) }},
-	{Header: "ID", Wide: true, Cell: func(v *registryv1.Version) string { return v.GetUid() }},
+	{Header: "ID", Wide: true, Cell: func(v *registryv1.Version) string { return v.GetId() }},
 	{Header: "FULL-DIGEST", Wide: true, Cell: func(v *registryv1.Version) string { return v.Digest }},
 	{Header: "SIZE", Wide: true, Cell: func(v *registryv1.Version) string { return formatSize(v.SizeBytes) }},
 }

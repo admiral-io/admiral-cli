@@ -69,20 +69,20 @@ var actionMark = map[changesetv1.EntryAction]string{
 }
 
 func writeDiff(w io.Writer, csID string, d *changesetv1.DiffChangeSetResponse) {
-	output.Writef(w, "%s at revision %d\n", csID, d.Revision)
+	output.Writef(w, "%s at revision %s\n", csID, d.RevisionId)
 
 	for _, c := range d.Components {
 		output.Writef(w, "\n%s %s (%s)%s\n", actionMark[c.Action], c.Component,
 			output.FormatEnumKebab(c.Action), versionChange(c.OldVersion, c.NewVersion))
 
 		for _, pd := range c.Paths {
-			for _, l := range output.Leaves(pd.DisplayPath, pd.BeforePresent, pd.BeforeJson, pd.AfterPresent, pd.AfterJson) {
+			for _, l := range output.Leaves(pd.GetPath().GetDisplay(), pd.BeforePresent, pd.BeforeJson, pd.AfterPresent, pd.AfterJson) {
 				output.Writef(w, "    %s: %s -> %s\n", l.Path, l.Before, l.After)
 			}
 		}
 
 		for _, v := range c.Violations {
-			output.Writef(w, "    ! %s: %s\n", v.Path, v.Message)
+			output.Writef(w, "    ! %s: %s\n", v.GetPath().GetDisplay(), v.Message)
 		}
 	}
 }
@@ -106,11 +106,11 @@ func versionChange(before, after *changesetv1.VersionRef) string {
 // with the digest it resolved to when the reference is a tag.
 func versionName(v *changesetv1.VersionRef) string {
 	short := "sha256:" + shortDigest(v.Digest)
-	if v.Reference == "" || strings.HasPrefix(v.Reference, "sha256:") {
+	if v.Requested == "" || strings.HasPrefix(v.Requested, "sha256:") {
 		return short
 	}
 
-	return v.Reference + " (" + short + ")"
+	return v.Requested + " (" + short + ")"
 }
 
 // shortDigest is the first twelve hex characters, as cmd/component prints

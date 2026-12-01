@@ -43,7 +43,7 @@ func TestSearchAddressesTheSourceByName(t *testing.T) {
 	cmd.SetContext(context.Background())
 
 	c := &searchClient{}
-	src := &sourcev1.Source{ResourceName: "sources/argo-helm", Name: "argo-helm", Uid: "src-000000000001"}
+	src := &sourcev1.Source{ResourceName: "sources/argo-helm", Name: "argo-helm", Id: "src-000000000001"}
 
 	require.NoError(t, printArtifacts(cmd, c, p, src, flags.PagingOptions{}))
 	require.NoError(t, printVersions(cmd, c, p, src, "argo-rollouts", flags.PagingOptions{}))
@@ -62,11 +62,11 @@ func (c *credClient) GetCredential(_ context.Context, req *credentialv1.GetCrede
 		return nil, errors.New("not found")
 	}
 
-	return &credentialv1.GetCredentialResponse{Credential: &credentialv1.Credential{Uid: "cred-000000000001"}}, nil
+	return &credentialv1.GetCredentialResponse{Credential: &credentialv1.Credential{Id: "cred-000000000001"}}, nil
 }
 
-// A source's credential_id holds a uid, so a credential typed by name is
-// read by its name for it, and a uid is taken as given.
+// A source's credential_id holds an id, so a credential typed by name is
+// read by its name for it, and an id is taken as given.
 func TestCredentialUID(t *testing.T) {
 	c := &credClient{}
 	uid, err := credentialUID(context.Background(), c, "infra-deploy")

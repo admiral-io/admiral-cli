@@ -246,7 +246,7 @@ func TestSetEdit_ReadsValuesLikeHelm(t *testing.T) {
 		sv := e.GetSetValue()
 		require.NotNil(t, sv, "%q should be SetValue", tc.raw)
 		assert.Equal(t, "api", sv.Component)
-		assert.Equal(t, []string{"image", "tag"}, keys(sv.PathSegments))
+		assert.Equal(t, []string{"image", "tag"}, keys(sv.GetPath().GetSegments()))
 		assert.Equal(t, tc.want, sv.ValueJson, "raw %q, forceString %v", tc.raw, tc.forceString)
 	}
 }
@@ -260,7 +260,7 @@ func TestSetEdits_PathsAndOrder(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.Len(t, es, 3)
-	assert.Equal(t, []string{"annotations", "nginx.io/rewrite"}, keys(es[0].GetSetValue().PathSegments))
+	assert.Equal(t, []string{"annotations", "nginx.io/rewrite"}, keys(es[0].GetSetValue().GetPath().GetSegments()))
 	assert.Equal(t, `3`, es[1].GetSetValue().ValueJson)
 	assert.Equal(t, `"3"`, es[2].GetSetValue().ValueJson)
 }
@@ -510,24 +510,24 @@ func TestValuesAndDiffArguments(t *testing.T) {
 func TestWriteDiff(t *testing.T) {
 	var b bytes.Buffer
 	writeDiff(&b, csID, &changesetv1.DiffChangeSetResponse{
-		Revision: 4,
+		RevisionId: "rev-4",
 		Components: []*changesetv1.ComponentDiff{
 			{
 				Component: "api", Action: changesetv1.EntryAction_UPDATE,
-				OldVersion: &changesetv1.VersionRef{Reference: "1.3.0", Digest: "sha256:aaaaaaaaaaaaaaaa"},
-				NewVersion: &changesetv1.VersionRef{Reference: "sha256:bbbbbbbbbbbbbbbb", Digest: "sha256:bbbbbbbbbbbbbbbb"},
+				OldVersion: &changesetv1.VersionRef{Requested: "1.3.0", Digest: "sha256:aaaaaaaaaaaaaaaa"},
+				NewVersion: &changesetv1.VersionRef{Requested: "sha256:bbbbbbbbbbbbbbbb", Digest: "sha256:bbbbbbbbbbbbbbbb"},
 				Paths: []*changesetv1.PathDiff{
-					{DisplayPath: "image.tag", BeforePresent: true, BeforeJson: `"v1"`, AfterPresent: true, AfterJson: `"v2"`},
-					{DisplayPath: "replicas", AfterPresent: true, AfterJson: `3`},
-					{DisplayPath: "resources", BeforePresent: true, BeforeJson: `{"cpu":"1"}`, AfterPresent: true, AfterJson: `null`},
+					{Path: &changesetv1.ValuePath{Display: "image.tag"}, BeforePresent: true, BeforeJson: `"v1"`, AfterPresent: true, AfterJson: `"v2"`},
+					{Path: &changesetv1.ValuePath{Display: "replicas"}, AfterPresent: true, AfterJson: `3`},
+					{Path: &changesetv1.ValuePath{Display: "resources"}, BeforePresent: true, BeforeJson: `{"cpu":"1"}`, AfterPresent: true, AfterJson: `null`},
 				},
-				Violations: []*changesetv1.Violation{{Component: "api", Path: "replicas", Message: "must be <= 2"}},
+				Violations: []*changesetv1.Violation{{Component: "api", Path: &changesetv1.ValuePath{Display: "replicas"}, Message: "must be <= 2"}},
 			},
 			{Component: "old-cache", Action: changesetv1.EntryAction_DESTROY},
 		},
 	})
 	out := b.String()
-	assert.Contains(t, out, csID+" at revision 4")
+	assert.Contains(t, out, csID+" at revision rev-4")
 	assert.Contains(t, out, "~ api (update)  1.3.0 (sha256:aaaaaaaaaaaa) -> sha256:bbbbbbbbbbbb")
 	assert.Contains(t, out, `image.tag: "v1" -> "v2"`)
 	assert.Contains(t, out, "replicas: <absent> -> 3", "absent and null are different")
@@ -562,7 +562,7 @@ func TestDiffShowsNestedValuesAtTheirOwnPath(t *testing.T) {
 			var b bytes.Buffer
 			writeDiff(&b, csID, &changesetv1.DiffChangeSetResponse{Components: []*changesetv1.ComponentDiff{{
 				Component: "web", Action: changesetv1.EntryAction_UPDATE,
-				Paths: []*changesetv1.PathDiff{{DisplayPath: "ui", BeforePresent: tc.bp, BeforeJson: tc.b, AfterPresent: tc.ap, AfterJson: tc.a}},
+				Paths: []*changesetv1.PathDiff{{Path: &changesetv1.ValuePath{Display: "ui"}, BeforePresent: tc.bp, BeforeJson: tc.b, AfterPresent: tc.ap, AfterJson: tc.a}},
 			}}})
 
 			for _, w := range tc.want {

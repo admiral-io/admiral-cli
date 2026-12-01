@@ -528,18 +528,18 @@ func TestTruncate_SmallWidths(t *testing.T) {
 	require.Equal(t, "", Truncate("abcdefgh", -5), "negative width does not panic")
 }
 
-// -o json carries a resource's uid, resource name and short name under the
-// API's own keys; scripts read .uid, and name is the short name.
-func TestJSONCarriesUIDResourceNameAndName(t *testing.T) {
+// -o json carries a resource's id, resource name and short name under the
+// API's own keys; scripts read .id, and name is the short name.
+func TestJSONCarriesIDResourceNameAndName(t *testing.T) {
 	var out bytes.Buffer
 
 	p := testPrinter(FormatJSON, &out)
-	env := &environmentv1.Environment{Uid: "env-3k9x2m7qpl0a", ResourceName: "projects/web/environments/prod", Name: "prod"}
+	env := &environmentv1.Environment{Id: "env-3k9x2m7qpl0a", ResourceName: "projects/web/environments/prod", Name: "prod"}
 	require.NoError(t, p.PrintOne(env, "prod", nil))
 
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
-	require.Equal(t, "env-3k9x2m7qpl0a", got["uid"])
+	require.Equal(t, "env-3k9x2m7qpl0a", got["id"])
 	require.Equal(t, "projects/web/environments/prod", got["resourceName"])
 	require.Equal(t, "prod", got["name"])
 }

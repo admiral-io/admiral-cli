@@ -13,7 +13,7 @@ import (
 )
 
 func imported(id, ref string) *registryv1.Version {
-	return &registryv1.Version{Uid: id, Digest: "sha256:" + id + "000000000000", Provenance: &registryv1.Provenance{Kind: registryv1.Provenance_IMPORT, Ref: ref}}
+	return &registryv1.Version{Id: id, Digest: "sha256:" + id + "000000000000", Provenance: &registryv1.Provenance{Kind: registryv1.Provenance_IMPORT, Ref: ref}}
 }
 
 func listed(names ...string) []*sourcev1.SourceVersion {
@@ -91,9 +91,9 @@ func render(t *testing.T, comp *registryv1.Component, sec componentSections) str
 }
 
 func TestDescribeComponent(t *testing.T) {
-	comp := &registryv1.Component{Uid: "cmp-1", ResourceName: "components/argo-rollouts", Name: "argo-rollouts", Origin: sourceOrigin("src-1", "argo-rollouts")}
+	comp := &registryv1.Component{Id: "cmp-1", ResourceName: "components/argo-rollouts", Name: "argo-rollouts", Origin: sourceOrigin("src-1", "argo-rollouts")}
 	sec := componentSections{
-		source:   &sourcev1.Source{Uid: "src-1", ResourceName: "sources/argo-helm", Name: "argo-helm"},
+		source:   &sourcev1.Source{Id: "src-1", ResourceName: "sources/argo-helm", Name: "argo-helm"},
 		versions: []*registryv1.Version{imported("ver-2", "2.39.4"), imported("ver-1", "2.39.2")},
 		runs:     map[string][]string{"ver-2": {"shop/prod", "shop/staging"}, "ver-1": {"shop/dev"}},
 		upstream: listed("2.40.1", "2.40.0", "2.39.4"),
@@ -120,8 +120,8 @@ func TestDescribeComponent(t *testing.T) {
 	})
 
 	t.Run("a component published by hand has no upstream section", func(t *testing.T) {
-		hand := &registryv1.Component{Uid: "cmp-2", ResourceName: "components/cloud-sql", Name: "cloud-sql", Origin: publishedOrigin}
-		out := render(t, hand, componentSections{versions: []*registryv1.Version{{Uid: "ver-9", Tags: []string{"v1.2.0"}, Digest: "sha256:ab"}}})
+		hand := &registryv1.Component{Id: "cmp-2", ResourceName: "components/cloud-sql", Name: "cloud-sql", Origin: publishedOrigin}
+		out := render(t, hand, componentSections{versions: []*registryv1.Version{{Id: "ver-9", Tags: []string{"v1.2.0"}, Digest: "sha256:ab"}}})
 		assert.Contains(t, out, "published")
 		assert.NotContains(t, out, "Newer")
 		assert.Contains(t, out, "v1.2.0")

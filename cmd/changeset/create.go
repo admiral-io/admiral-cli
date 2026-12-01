@@ -87,13 +87,13 @@ does.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 			printWarnings(p.Err(), resp.Warnings, resp.Revision.GetViolations())
-			output.Confirmed(p.Err(), "changeset", resp.GetChangeSet().GetUid(), "created")
+			output.Confirmed(p.Err(), "changeset", resp.GetChangeSet().GetId(), "created")
 
 			if po.plan {
 				return planRevision(cmd, opts, c.Run(), resp.ChangeSet, resp.Revision, po)
 			}
 
-			return p.PrintOne(resp.ChangeSet, resp.GetChangeSet().GetUid(), changeSetTable.Render(p, resp.ChangeSet))
+			return p.PrintOne(resp.ChangeSet, resp.GetChangeSet().GetId(), changeSetTable.Render(p, resp.ChangeSet))
 		},
 	}
 

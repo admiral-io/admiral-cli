@@ -37,7 +37,7 @@ func (s *stubRuns) GetRun(context.Context, *runv1.GetRunRequest, ...grpc.CallOpt
 
 func queuedOnUnenrolled() *runv1.Run {
 	return &runv1.Run{
-		Uid: testRunID, Status: runv1.Run_QUEUED, WaitReason: agentv1.WaitReason_AGENT_NOT_ENROLLED,
+		Id: testRunID, Status: runv1.Run_QUEUED, WaitReason: agentv1.WaitReason_AGENT_NOT_ENROLLED,
 		Plan: &runv1.PlanPhase{Jobs: []*runv1.RunJob{{
 			JobId: "job-1", AgentId: "agt-prod", WaitReason: agentv1.WaitReason_AGENT_NOT_ENROLLED,
 		}}},
@@ -50,7 +50,7 @@ func TestWaitStopsOnAnUnenrolledAgent(t *testing.T) {
 	noPollDelay(t)
 
 	stub := &stubRuns{next: queuedOnUnenrolled()}
-	start := &runv1.Run{Uid: testRunID, Status: runv1.Run_PREPARING}
+	start := &runv1.Run{Id: testRunID, Status: runv1.Run_RENDERING}
 	last, err := Wait(context.Background(), stub, start, DefaultWaitTimeout, true, io.Discard)
 	require.Error(t, err)
 	assert.Equal(t, 1, stub.polls, "stops on the first poll that shows the agent unenrolled")
@@ -69,7 +69,7 @@ func TestABrokenWaitSaysTheRunContinues(t *testing.T) {
 	noPollDelay(t)
 
 	stub := &stubRuns{err: cmderr.WithRequestID(status.Error(codes.Internal, "internal error"), "3f6c1d2e-req")}
-	start := &runv1.Run{Uid: testRunID, Status: runv1.Run_APPLYING}
+	start := &runv1.Run{Id: testRunID, Status: runv1.Run_APPLYING}
 	_, err := Wait(context.Background(), stub, start, DefaultWaitTimeout, true, io.Discard)
 
 	err = WaitError(err, start)
@@ -83,7 +83,7 @@ func TestWaitFollowsThroughEnrollment(t *testing.T) {
 	noPollDelay(t)
 
 	stub := &stubRuns{next: queuedOnUnenrolled()}
-	start := &runv1.Run{Uid: testRunID, Status: runv1.Run_PREPARING}
+	start := &runv1.Run{Id: testRunID, Status: runv1.Run_RENDERING}
 	_, err := Wait(context.Background(), stub, start, 50*time.Millisecond, false, io.Discard)
 	assert.IsType(t, errWaitElapsed{}, err, "only the timeout ends it")
 	assert.Greater(t, stub.polls, 1)
@@ -93,8 +93,8 @@ func TestWaitFollowsThroughEnrollment(t *testing.T) {
 func TestWaitKeepsWaitingOnAnOfflineAgent(t *testing.T) {
 	noPollDelay(t)
 
-	offline := &runv1.Run{Uid: testRunID, Status: runv1.Run_QUEUED, WaitReason: agentv1.WaitReason_AGENT_OFFLINE}
-	stub := &stubRuns{next: &runv1.Run{Uid: testRunID, Status: runv1.Run_NO_CHANGES}}
+	offline := &runv1.Run{Id: testRunID, Status: runv1.Run_QUEUED, WaitReason: agentv1.WaitReason_AGENT_OFFLINE}
+	stub := &stubRuns{next: &runv1.Run{Id: testRunID, Status: runv1.Run_NO_CHANGES}}
 	last, err := Wait(context.Background(), stub, offline, DefaultWaitTimeout, true, io.Discard)
 	require.NoError(t, err)
 	assert.Equal(t, runv1.Run_NO_CHANGES, last.GetStatus())

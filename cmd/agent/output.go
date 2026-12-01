@@ -12,7 +12,7 @@ var agentTable = output.Table[*agentv1.Agent]{
 	{Header: "LAST SEEN", Cell: lastSeen},
 	{Header: "VERSION", Cell: func(a *agentv1.Agent) string { return a.GetReport().GetAgentVersion() }},
 	{Header: "AGE", Cell: func(a *agentv1.Agent) string { return output.FormatAge(a.GetCreatedAt()) }},
-	{Header: "ID", Wide: true, Cell: func(a *agentv1.Agent) string { return a.GetUid() }},
+	{Header: "ID", Wide: true, Cell: func(a *agentv1.Agent) string { return a.GetId() }},
 	{Header: "SERVICE ACCOUNT", Wide: true, Cell: func(a *agentv1.Agent) string { return a.GetServiceAccountId() }},
 }
 

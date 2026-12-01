@@ -181,7 +181,7 @@ func setComponentStatus(cmd *cobra.Command, p *output.Printer, c sdkclient.Admir
 			return err
 		}
 
-		successorID = next.GetUid()
+		successorID = next.GetId()
 	}
 
 	if err := input.Confirm(cmd, yes, fmt.Sprintf("%s %s", v.verb, name)); err != nil {
@@ -189,7 +189,7 @@ func setComponentStatus(cmd *cobra.Command, p *output.Printer, c sdkclient.Admir
 	}
 
 	resp, err := c.Registry().SetComponentStatus(cmd.Context(), &registryv1.SetComponentStatusRequest{
-		ResourceName: component, Status: v.component, Reason: reason, SuccessorComponentId: successorID,
+		ResourceName: component, Status: v.component, Reason: reason, SuccessorId: successorID,
 	})
 	if err != nil {
 		return err
@@ -201,7 +201,7 @@ func setComponentStatus(cmd *cobra.Command, p *output.Printer, c sdkclient.Admir
 }
 
 // digestOf is the digest a reference names. A digest is its own answer; a
-// tag or version uid is looked up under component, components/{c}.
+// tag or version id is looked up under component, components/{c}.
 func digestOf(ctx context.Context, c sdkclient.AdmiralClient, component, ref string) (string, error) {
 	if strings.HasPrefix(ref, "sha256:") {
 		return ref, nil

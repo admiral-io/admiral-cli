@@ -138,7 +138,7 @@ func TestWellFormedTargetsAreAccepted(t *testing.T) {
 
 func TestUpdate_RequiresAtLeastOneField(t *testing.T) {
 	_, err := run(t, "update", "shop/prod")
-	require.ErrorContains(t, err, "at least one of --name, --description, --label, --agent, --namespace, --approvals, --engine, --backend, --track or --after-merge")
+	require.ErrorContains(t, err, "at least one of --name, --description, --label, --agent, --namespace, --approvals, --engine or --backend")
 	require.Equal(t, cmderr.ExitUsage, cmderr.Code(err))
 }
 
@@ -205,7 +205,7 @@ func TestTargetFlagsApply(t *testing.T) {
 	current := func() *environmentv1.Environment {
 		return &environmentv1.Environment{Agents: []*environmentv1.AgentAssignment{{
 			AgentId: kept, Id: "asg-111111111111",
-			Settings: &environmentv1.AgentAssignment_Kubernetes{Kubernetes: &environmentv1.KubernetesSettings{DefaultNamespace: "shop"}},
+			Settings: &environmentv1.AssignmentSettings{Kind: &environmentv1.AssignmentSettings_Kubernetes{Kubernetes: &environmentv1.KubernetesAssignmentSettings{DefaultNamespace: "shop"}}},
 		}}}
 	}
 
@@ -222,13 +222,13 @@ func TestTargetFlagsApply(t *testing.T) {
 	require.Equal(t, added, e.Agents[0].AgentId)
 	require.Empty(t, e.Agents[0].Id, "a new assignment gets its id from the server")
 	require.Equal(t, "asg-111111111111", e.Agents[1].Id)
-	require.Equal(t, "shop", e.Agents[1].GetKubernetes().GetDefaultNamespace())
+	require.Equal(t, "shop", e.Agents[1].GetSettings().GetKubernetes().GetDefaultNamespace())
 
 	e = current()
 	paths, err = parse(e, "--namespace", "shop-prod", "--approvals", "2")
 	require.NoError(t, err)
 	require.Equal(t, []string{"agents", "approval"}, paths)
-	require.Equal(t, "shop-prod", e.Agents[0].GetKubernetes().GetDefaultNamespace())
+	require.Equal(t, "shop-prod", e.Agents[0].GetSettings().GetKubernetes().GetDefaultNamespace())
 	require.EqualValues(t, 2, e.Approval.RequiredApprovals)
 
 	e = &environmentv1.Environment{}
@@ -239,10 +239,10 @@ func TestTargetFlagsApply(t *testing.T) {
 func TestDescribeEnv(t *testing.T) {
 	yes := true
 	e := &environmentv1.Environment{
-		ResourceName: "projects/shop/environments/prod", Name: "prod", Uid: envID, Generation: 7,
+		ResourceName: "projects/shop/environments/prod", Name: "prod", Id: envID, Generation: 7,
 		Agents: []*environmentv1.AgentAssignment{{
 			AgentId: "agt-aaaaaaaaaaaa", Id: "asg-111111111111",
-			Settings: &environmentv1.AgentAssignment_Kubernetes{Kubernetes: &environmentv1.KubernetesSettings{DefaultNamespace: "shop-prod", Prune: &yes}},
+			Settings: &environmentv1.AssignmentSettings{Kind: &environmentv1.AssignmentSettings_Kubernetes{Kubernetes: &environmentv1.KubernetesAssignmentSettings{DefaultNamespace: "shop-prod", Prune: &yes}}},
 		}},
 		Approval:  &environmentv1.ApprovalRule{RequiredApprovals: 2},
 		Hold:      &environmentv1.Hold{ChangeSetId: "cs-7q2k9m4x8p1c", HeldAt: timestamppb.New(time.Now().Add(-3 * time.Hour))},
@@ -252,17 +252,17 @@ func TestDescribeEnv(t *testing.T) {
 		agentNames: map[string]string{"agt-aaaaaaaaaaaa": "prod-cluster"},
 		comps: []*environmentv1.EnvironmentComponent{
 			{
-				ResourceName: "projects/shop/environments/prod/components/api", Name: "api", Version: &changesetv1.VersionRef{Reference: "v1.2.0", Digest: "sha256:abcdef0123456789"},
+				ResourceName: "projects/shop/environments/prod/components/api", Name: "api", Version: &changesetv1.VersionRef{Requested: "v1.2.0", Digest: "sha256:abcdef0123456789"},
 				LastApply: &environmentv1.LastApply{AppliedAt: timestamppb.New(time.Now().Add(-2 * time.Hour))},
 			},
 			{ResourceName: "projects/shop/environments/prod/components/web", Name: "web", Version: &changesetv1.VersionRef{VersionId: "ver-web", Digest: "sha256:3902c9ddbe75aaaa"}},
 			{ResourceName: "projects/shop/environments/prod/components/db", Name: "db", Version: &changesetv1.VersionRef{VersionId: "ver-db", Digest: "sha256:ffffeeeeddddcccc"}},
 		},
 		tags:         map[string][]string{"ver-web": {"6.8.0"}},
-		runs:         []*runv1.Run{{Uid: "run-applyingnow1", ChangeSetId: "cs-5555bbbb6666", Status: runv1.Run_APPLYING}},
+		runs:         []*runv1.Run{{Id: "run-applyingnow1", ChangeSetId: "cs-5555bbbb6666", Status: runv1.Run_APPLYING}},
 		runTitles:    map[string]string{"cs-5555bbbb6666": "admiral-site 9d114fd"},
 		moreRuns:     true,
-		holdRun:      &runv1.Run{Uid: "run-held00000001"},
+		holdRun:      &runv1.Run{Id: "run-held00000001"},
 		lastApplyRun: &runv1.Run{Apply: &runv1.ApplyPhase{AppliedBy: &commonv1.ActorRef{Id: "usr-s0jg9fam3x0x", DisplayName: "Ada Lovelace"}}},
 	}
 
@@ -317,20 +317,20 @@ func TestUpdateSaysWhatChanged(t *testing.T) {
 	before := &environmentv1.Environment{
 		Name: "prod",
 		Agents: []*environmentv1.AgentAssignment{{AgentId: "agt-aaaaaaaaaaaa",
-			Settings: &environmentv1.AgentAssignment_Kubernetes{Kubernetes: &environmentv1.KubernetesSettings{DefaultNamespace: "shop"}}}},
+			Settings: &environmentv1.AssignmentSettings{Kind: &environmentv1.AssignmentSettings_Kubernetes{Kubernetes: &environmentv1.KubernetesAssignmentSettings{DefaultNamespace: "shop"}}}}},
 	}
 	after := &environmentv1.Environment{
 		Name:     "prod",
 		Approval: &environmentv1.ApprovalRule{RequiredApprovals: 1},
 		Agents: []*environmentv1.AgentAssignment{{AgentId: "agt-aaaaaaaaaaaa",
-			Settings: &environmentv1.AgentAssignment_Kubernetes{Kubernetes: &environmentv1.KubernetesSettings{DefaultNamespace: "shop-prod"}}}},
+			Settings: &environmentv1.AssignmentSettings{Kind: &environmentv1.AssignmentSettings_Kubernetes{Kubernetes: &environmentv1.KubernetesAssignmentSettings{DefaultNamespace: "shop-prod"}}}}},
 	}
 	require.Equal(t, []string{"approvals: 0 -> 1", "namespace: shop -> shop-prod"}, settingChanges(before, after))
 	require.Empty(t, settingChanges(before, before))
 }
 
-// The engine and backend reach the environment with their own mask paths,
-// and a malformed one is refused before any request.
+// The engine and backend reach the environment's infra agent under the
+// agents mask path, and a malformed one is refused before any request.
 func TestInfraFlagsApply(t *testing.T) {
 	parse := func(e *environmentv1.Environment, args ...string) ([]string, error) {
 		cmd := &cobra.Command{Use: "x"}
@@ -339,22 +339,41 @@ func TestInfraFlagsApply(t *testing.T) {
 		f.register(cmd)
 		require.NoError(t, cmd.ParseFlags(args))
 
-		return f.apply(cmd, e)
+		return f.apply(context.Background(), cmd, nil, e)
 	}
 
-	e := &environmentv1.Environment{}
+	withInfra := func() *environmentv1.Environment {
+		return &environmentv1.Environment{Agents: []*environmentv1.AgentAssignment{
+			{AgentId: "agt-aaaaaaaaaaaa", Kind: commonv1.AgentKind_KUBERNETES},
+			{AgentId: "agt-bbbbbbbbbbbb", Kind: commonv1.AgentKind_INFRA},
+		}}
+	}
+
+	e := withInfra()
 	paths, err := parse(e, "--engine", "opentofu@1.10.6", "--backend", "gcs", "--backend-config", "bucket=acme-tfstate")
 	require.NoError(t, err)
-	require.Equal(t, []string{"infra_engine", "infra_backend"}, paths)
-	require.Equal(t, registryv1.InfraEngineVersion_OPENTOFU, e.GetInfraEngine().GetEngine())
-	require.Equal(t, "1.10.6", e.GetInfraEngine().GetVersion())
-	require.Equal(t, "gcs", e.GetInfraBackend().GetType())
-	require.Equal(t, "acme-tfstate", e.GetInfraBackend().GetConfig().GetFields()["bucket"].GetStringValue())
-	require.Equal(t, "opentofu@1.10.6", engineName(e.GetInfraEngine()))
+	require.Equal(t, []string{"agents"}, paths)
+	require.Nil(t, e.Agents[0].GetSettings(), "the Kubernetes agent is untouched")
 
-	paths, err = parse(&environmentv1.Environment{})
+	s := e.Agents[1].GetSettings().GetInfra()
+	require.Equal(t, registryv1.InfraEngineVersion_OPENTOFU, s.GetEngine().GetEngine())
+	require.Equal(t, "1.10.6", s.GetEngine().GetVersion())
+	require.Equal(t, "gcs", s.GetBackend().GetType())
+	require.Equal(t, "acme-tfstate", s.GetBackend().GetConfig().GetFields()["bucket"].GetStringValue())
+	require.Equal(t, "opentofu@1.10.6", engineName(infraSettings(e).GetEngine()))
+
+	paths, err = parse(e, "--engine", "terraform@1.9.8")
+	require.NoError(t, err)
+	require.Equal(t, []string{"agents"}, paths)
+	require.Equal(t, "terraform@1.9.8", engineName(infraSettings(e).GetEngine()))
+	require.Equal(t, "gcs", infraSettings(e).GetBackend().GetType(), "the backend is kept")
+
+	paths, err = parse(withInfra())
 	require.NoError(t, err)
 	require.Empty(t, paths, "an update without the flags leaves both alone")
+
+	_, err = parse(&environmentv1.Environment{Agents: []*environmentv1.AgentAssignment{{AgentId: "agt-aaaaaaaaaaaa", Kind: commonv1.AgentKind_KUBERNETES}}}, "--engine", "terraform@1.9.8")
+	require.Equal(t, cmderr.ExitUsage, cmderr.Code(err), "an environment without an infra agent has nowhere to put it")
 
 	for _, bad := range [][]string{
 		{"--engine", "1.10.6"},
@@ -363,7 +382,7 @@ func TestInfraFlagsApply(t *testing.T) {
 		{"--backend", "gcs", "--backend-config", "bucket"},
 		{"--backend-config", "bucket=x"},
 	} {
-		_, err := parse(&environmentv1.Environment{}, bad...)
+		_, err := parse(withInfra(), bad...)
 		require.Error(t, err, "%v", bad)
 		require.Equal(t, cmderr.ExitUsage, cmderr.Code(err), "%v", bad)
 	}
@@ -378,19 +397,18 @@ func TestDescribeShowsTerraformSettings(t *testing.T) {
 	}
 	require.Regexp(t, `Backend:\s+hosted`, render(&environmentv1.Environment{Name: "prod"}), "no backend means hosted state")
 
-	infra := &environmentv1.Environment{Name: "prod", Agents: []*environmentv1.AgentAssignment{{AgentId: "agt-cccccccccccc", Id: "asg-222222222222"}}}
+	infra := &environmentv1.Environment{Name: "prod", Agents: []*environmentv1.AgentAssignment{{AgentId: "agt-cccccccccccc", Id: "asg-222222222222", Kind: commonv1.AgentKind_INFRA}}}
 	require.Regexp(t, `agt-cccccccccccc\s+asg-222222222222\s+<none>`, render(infra), "an infra agent has no Kubernetes settings")
 
-	e := &environmentv1.Environment{Name: "prod",
-		InfraEngine: &registryv1.InfraEngineVersion{Engine: registryv1.InfraEngineVersion_TERRAFORM, Version: "1.9.8"},
-	}
-
-	var err error
-
-	e.InfraBackend, err = parseBackend("s3", []string{"region=us-east-1", "bucket=acme"})
+	backend, err := parseBackend("s3", []string{"region=us-east-1", "bucket=acme"})
 	require.NoError(t, err)
 
-	out := render(e)
+	infra.Agents[0].Settings = &environmentv1.AssignmentSettings{Kind: &environmentv1.AssignmentSettings_Infra{Infra: &environmentv1.InfraAssignmentSettings{
+		Engine:  &registryv1.InfraEngineVersion{Engine: registryv1.InfraEngineVersion_TERRAFORM, Version: "1.9.8"},
+		Backend: backend,
+	}}}
+
+	out := render(infra)
 	require.Regexp(t, `Engine:\s+terraform@1.9.8`, out)
 	require.Regexp(t, `Backend:\s+s3 bucket=acme region=us-east-1`, out)
 }
@@ -420,66 +438,4 @@ func TestDescribeNamesTheValuesEachComponentSets(t *testing.T) {
 	var paths []string
 	leafPaths("", map[string]any{"image": map[string]any{"tag": "35bd16b"}, "args": []any{"a"}, "empty": map[string]any{}}, &paths)
 	require.ElementsMatch(t, []string{"image.tag", "args", "empty"}, paths)
-}
-
-// --track reaches the environment as its own mask path, pins it with none,
-// and refuses a value it cannot read before any request.
-func TestTrackFlagApply(t *testing.T) {
-	parse := func(e *environmentv1.Environment, args ...string) ([]string, error) {
-		cmd := &cobra.Command{Use: "x"}
-
-		var f trackFlag
-		f.register(cmd)
-		require.NoError(t, cmd.ParseFlags(args))
-
-		return f.apply(cmd, e)
-	}
-
-	e := &environmentv1.Environment{}
-	paths, err := parse(e, "--track", "branch=main")
-	require.NoError(t, err)
-	require.Equal(t, []string{"tracking"}, paths)
-	require.Equal(t, environmentv1.Tracking_BRANCH, e.GetTracking().GetKind())
-	require.Equal(t, "main", e.GetTracking().GetPattern())
-	require.Equal(t, "branch=main", trackingName(e.GetTracking()))
-
-	e = &environmentv1.Environment{}
-	_, err = parse(e, "--track", "range=>=1.4.0 <2.0.0")
-	require.NoError(t, err)
-	require.Equal(t, environmentv1.Tracking_RANGE, e.GetTracking().GetKind())
-	require.Equal(t, ">=1.4.0 <2.0.0", e.GetTracking().GetPattern())
-
-	e = &environmentv1.Environment{Tracking: &environmentv1.Tracking{Kind: environmentv1.Tracking_TAG, Pattern: "v*"}}
-	paths, err = parse(e, "--track", "none")
-	require.NoError(t, err)
-	require.Equal(t, []string{"tracking"}, paths)
-	require.Nil(t, e.GetTracking(), "none pins the environment")
-	require.Equal(t, "pinned", trackingName(nil))
-
-	paths, err = parse(&environmentv1.Environment{})
-	require.NoError(t, err)
-	require.Empty(t, paths, "an update without the flag leaves tracking alone")
-
-	for _, bad := range []string{"main", "branch=", "commit=abc", "tag"} {
-		_, err := parse(&environmentv1.Environment{}, "--track", bad)
-		require.Error(t, err, bad)
-	}
-
-	// --after-merge rides on the policy: set with it, alone on one that
-	// tracks, never on a pin.
-	e = &environmentv1.Environment{}
-	_, err = parse(e, "--track", "branch=main", "--after-merge", "wait")
-	require.NoError(t, err)
-	require.Equal(t, environmentv1.Tracking_WAIT, e.GetTracking().GetAfterMerge())
-	require.Equal(t, "branch=main (wait after merge)", trackingName(e.GetTracking()))
-	paths, err = parse(e, "--after-merge", "apply")
-	require.NoError(t, err)
-	require.Equal(t, []string{"tracking"}, paths)
-	require.Equal(t, environmentv1.Tracking_APPLY, e.GetTracking().GetAfterMerge())
-	require.Equal(t, "main", e.GetTracking().GetPattern(), "the policy itself is kept")
-
-	_, err = parse(&environmentv1.Environment{}, "--after-merge", "wait")
-	require.Error(t, err, "nothing merges into a pin")
-	_, err = parse(&environmentv1.Environment{}, "--track", "branch=main", "--after-merge", "later")
-	require.Error(t, err)
 }

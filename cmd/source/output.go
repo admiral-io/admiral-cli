@@ -17,7 +17,7 @@ var sourceTable = output.Table[*sourcev1.Source]{
 	{Header: "STATUS", Cell: func(s *sourcev1.Source) string { return formatStatus(s) }},
 	{Header: "AGE", Cell: func(s *sourcev1.Source) string { return output.FormatAge(s.CreatedAt) }},
 	{Header: "TRIGGER", Wide: true, Cell: func(s *sourcev1.Source) string { return output.FormatEnumKebab(s.Trigger) }},
-	{Header: "ID", Wide: true, Cell: func(s *sourcev1.Source) string { return s.GetUid() }},
+	{Header: "ID", Wide: true, Cell: func(s *sourcev1.Source) string { return s.GetId() }},
 	{Header: "CREATED-BY", Wide: true, Cell: func(s *sourcev1.Source) string { return output.FormatActor(s.CreatedBy) }},
 }
 

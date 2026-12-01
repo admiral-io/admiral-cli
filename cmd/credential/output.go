@@ -16,7 +16,7 @@ var credentialTable = output.Table[*credentialv1.Credential]{
 	{Header: "DESCRIPTION", Truncate: 40, Cell: func(c *credentialv1.Credential) string { return c.Description }},
 	{Header: "LABELS", Cell: func(c *credentialv1.Credential) string { return output.FormatLabels(c.Labels) }},
 	{Header: "AGE", Cell: func(c *credentialv1.Credential) string { return output.FormatAge(c.CreatedAt) }},
-	{Header: "ID", Wide: true, Cell: func(c *credentialv1.Credential) string { return c.GetUid() }},
+	{Header: "ID", Wide: true, Cell: func(c *credentialv1.Credential) string { return c.GetId() }},
 	{Header: "CREATED-BY", Wide: true, Cell: func(c *credentialv1.Credential) string { return output.FormatActor(c.CreatedBy) }},
 }
 

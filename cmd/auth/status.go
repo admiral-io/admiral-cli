@@ -64,7 +64,7 @@ var verifyIdentity = func(ctx context.Context, opts *client.Options) (*userv1.Us
 	}
 	defer c.Close() //nolint:errcheck // best-effort cleanup
 
-	resp, err := c.User().GetMe(ctx, &userv1.GetMeRequest{})
+	resp, err := c.User().GetUser(ctx, &userv1.GetUserRequest{ResourceName: "users/me"})
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ it, so a script can gate on it.`,
 				switch {
 				case err == nil:
 					st.Verified = true
-					st.User = &identity{Email: user.GetEmail(), DisplayName: user.GetDisplayName(), ID: user.GetUid()}
+					st.User = &identity{Email: user.GetEmail(), DisplayName: user.GetDisplayName(), ID: user.GetId()}
 					// Verifying may have refreshed the session, which moves
 					// the expiry localStatus read before it.
 					st.reloadExpiry(opts)

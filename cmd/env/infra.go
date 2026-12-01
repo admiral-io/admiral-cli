@@ -1,14 +1,18 @@
 package env
 
 import (
+	"context"
 	"sort"
 	"strings"
+
+	commonv1 "buf.build/gen/go/admiral/common/protocolbuffers/go/admiral/common/v1"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/output"
+	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	registryv1 "go.admiral.io/sdk/proto/admiral/api/registry/v1"
@@ -38,20 +42,24 @@ func (f *infraFlags) changed(cmd *cobra.Command) bool {
 	return cmd.Flags().Changed("engine") || cmd.Flags().Changed("backend") || cmd.Flags().Changed("backend-config")
 }
 
-// apply sets what the flags name on e and returns the update mask paths.
-// --backend-config replaces the backend's arguments and needs --backend.
-func (f *infraFlags) apply(cmd *cobra.Command, e *environmentv1.Environment) ([]string, error) {
-	var paths []string
+// apply sets what the flags name on the environment's infra agent
+// assignment and returns the update mask path. --backend-config replaces the
+// backend's arguments and needs --backend.
+func (f *infraFlags) apply(ctx context.Context, cmd *cobra.Command, agents agentv1.AgentAPIClient, e *environmentv1.Environment) ([]string, error) {
+	if !f.changed(cmd) {
+		return nil, nil
+	}
+
+	var (
+		engine  *registryv1.InfraEngineVersion
+		backend *changesetv1.InfraBackend
+		err     error
+	)
 
 	if cmd.Flags().Changed("engine") {
-		v, err := parseEngine(f.engine)
-		if err != nil {
+		if engine, err = parseEngine(f.engine); err != nil {
 			return nil, err
 		}
-
-		e.InfraEngine = v
-
-		paths = append(paths, "infra_engine")
 	}
 
 	if cmd.Flags().Changed("backend-config") && !cmd.Flags().Changed("backend") {
@@ -59,17 +67,64 @@ func (f *infraFlags) apply(cmd *cobra.Command, e *environmentv1.Environment) ([]
 	}
 
 	if cmd.Flags().Changed("backend") {
-		b, err := parseBackend(f.backend, f.backendConfig)
-		if err != nil {
+		if backend, err = parseBackend(f.backend, f.backendConfig); err != nil {
 			return nil, err
 		}
-
-		e.InfraBackend = b
-
-		paths = append(paths, "infra_backend")
 	}
 
-	return paths, nil
+	a, err := infraAssignment(ctx, agents, e)
+	if err != nil {
+		return nil, err
+	}
+
+	s := a.GetSettings().GetInfra()
+	if s == nil {
+		s = &environmentv1.InfraAssignmentSettings{}
+		a.Settings = &environmentv1.AssignmentSettings{Kind: &environmentv1.AssignmentSettings_Infra{Infra: s}}
+	}
+
+	if engine != nil {
+		s.Engine = engine
+	}
+
+	if cmd.Flags().Changed("backend") {
+		s.Backend = backend
+	}
+
+	return []string{"agents"}, nil
+}
+
+// infraAssignment is the environment's one infra agent. An assignment the
+// server has not seen yet carries no kind, so its agent is read for it.
+func infraAssignment(ctx context.Context, agents agentv1.AgentAPIClient, e *environmentv1.Environment) (*environmentv1.AgentAssignment, error) {
+	for _, a := range e.GetAgents() {
+		kind := a.GetKind()
+		if kind == commonv1.AgentKind_AGENT_KIND_UNSPECIFIED && agents != nil {
+			resp, err := agents.GetAgent(ctx, &agentv1.GetAgentRequest{ResourceName: "agents/" + a.GetAgentId()})
+			if err != nil {
+				return nil, err
+			}
+
+			kind = resp.GetAgent().GetKind()
+		}
+
+		if kind == commonv1.AgentKind_INFRA {
+			return a, nil
+		}
+	}
+
+	return nil, cmderr.Usage("--engine and --backend configure the environment's infra agent, and it has none; assign one with --agent")
+}
+
+// infraSettings is the infra agent's engine and backend, or nil.
+func infraSettings(e *environmentv1.Environment) *environmentv1.InfraAssignmentSettings {
+	for _, a := range e.GetAgents() {
+		if s := a.GetSettings().GetInfra(); s != nil {
+			return s
+		}
+	}
+
+	return nil
 }
 
 func parseEngine(s string) (*registryv1.InfraEngineVersion, error) {

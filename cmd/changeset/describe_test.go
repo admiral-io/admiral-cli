@@ -22,20 +22,20 @@ import (
 func TestDescribeShowsTheChangeAndTheFailedRun(t *testing.T) {
 	ago := timestamppb.New(time.Now().Add(-10 * time.Hour))
 	cs := &changesetv1.ChangeSet{
-		Uid: csID, Title: "admiral-platform 35bd16b", Status: changesetv1.ChangeSet_OPEN,
-		HeadRevision: 1, CreatedAt: ago, LatestRunId: "run-7zd93c9p4qer",
+		Id: csID, Title: "admiral-platform 35bd16b", Status: changesetv1.ChangeSet_OPEN,
+		LatestRevisionId: "rev-1", CreatedAt: ago, LatestRunId: "run-7zd93c9p4qer",
 	}
 	sec := csSections{
 		where: "admiral-platform/dev",
-		diff: &changesetv1.DiffChangeSetResponse{Revision: 1, Components: []*changesetv1.ComponentDiff{{
+		diff: &changesetv1.DiffChangeSetResponse{RevisionId: "rev-1", Components: []*changesetv1.ComponentDiff{{
 			Component: "admiral-platform", Action: changesetv1.EntryAction_UPDATE,
 			OldVersion: &changesetv1.VersionRef{Digest: "sha256:ced3cf345b3c0000"},
 			NewVersion: &changesetv1.VersionRef{Digest: "sha256:ced3cf345b3c0000"},
 			Paths: []*changesetv1.PathDiff{{
-				DisplayPath: "image.tag", BeforePresent: true, BeforeJson: `"cea12b5"`, AfterPresent: true, AfterJson: `"35bd16b"`,
+				Path: &changesetv1.ValuePath{Display: "image.tag"}, BeforePresent: true, BeforeJson: `"cea12b5"`, AfterPresent: true, AfterJson: `"35bd16b"`,
 			}},
 		}}},
-		runs: []*runv1.Run{{Uid: "run-7zd93c9p4qer", Status: runv1.Run_FAILED, CreatedAt: ago}},
+		runs: []*runv1.Run{{Id: "run-7zd93c9p4qer", Status: runv1.Run_FAILED, CreatedAt: ago}},
 	}
 
 	var b bytes.Buffer
@@ -52,22 +52,22 @@ func TestDescribeShowsTheChangeAndTheFailedRun(t *testing.T) {
 
 func TestChangesInBriefCountsWhatItCannotFit(t *testing.T) {
 	leaf := func(path string) *changesetv1.PathDiff {
-		return &changesetv1.PathDiff{DisplayPath: path, AfterPresent: true, AfterJson: `1`}
+		return &changesetv1.PathDiff{Path: &changesetv1.ValuePath{Display: path}, AfterPresent: true, AfterJson: `1`}
 	}
 	assert.Equal(t, "replicas: <absent> -> 1", changesInBrief(&changesetv1.ComponentDiff{Paths: []*changesetv1.PathDiff{leaf("replicas")}}))
 	assert.Equal(t, "2 values, 1 violation", changesInBrief(&changesetv1.ComponentDiff{
 		Paths:      []*changesetv1.PathDiff{leaf("a"), leaf("b")},
-		Violations: []*changesetv1.Violation{{Path: "a", Message: "no"}},
+		Violations: []*changesetv1.Violation{{Path: &changesetv1.ValuePath{Display: "a"}, Message: "no"}},
 	}))
 
-	long := &changesetv1.PathDiff{DisplayPath: "config.database.url", BeforePresent: true,
+	long := &changesetv1.PathDiff{Path: &changesetv1.ValuePath{Display: "config.database.url"}, BeforePresent: true,
 		BeforeJson: `"postgres://a-very-long-host.example.com/db"`, AfterPresent: true, AfterJson: `"postgres://another.example.com/db"`}
 	assert.Equal(t, "1 value", changesInBrief(&changesetv1.ComponentDiff{Paths: []*changesetv1.PathDiff{long}}))
 }
 
 // A section the credential cannot read is unavailable; the rest still shows.
 func TestDescribeWithoutItsRunsStillShowsTheChange(t *testing.T) {
-	cs := &changesetv1.ChangeSet{Uid: csID, Status: changesetv1.ChangeSet_OPEN, LatestRunId: "run-000000000001"}
+	cs := &changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRunId: "run-000000000001"}
 	sec := csSections{
 		where: "shop/prod",
 		diff: &changesetv1.DiffChangeSetResponse{Components: []*changesetv1.ComponentDiff{{
@@ -87,13 +87,13 @@ func TestDescribeWithoutItsRunsStillShowsTheChange(t *testing.T) {
 }
 
 // Describe lists a changeset's runs under its environment's name, filtered
-// by its uid in AIP-160.
+// by its id in AIP-160.
 func TestDescribeListsRunsWithinTheChangesetsEnvironment(t *testing.T) {
-	req := changeSetRunsRequest(&changesetv1.ChangeSet{Uid: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID})
+	req := changeSetRunsRequest(&changesetv1.ChangeSet{Id: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID})
 	assert.Equal(t, "projects/shop/environments/prod", req.GetParent())
 	assert.Equal(t, `change_set_id = "`+csID+`"`, req.GetFilter())
 	assert.Equal(t, "shop/prod", environmentPath(&changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/" + csID}))
 
-	hints := nextSteps(&changesetv1.ChangeSet{Uid: csID}, nil, csSections{where: "shop/prod", moreRuns: true})
+	hints := nextSteps(&changesetv1.ChangeSet{Id: csID}, nil, csSections{where: "shop/prod", moreRuns: true})
 	assert.Contains(t, hints, "Showing the 5 most recent runs. To list them all, run: admiral run list shop/prod --changeset "+csID)
 }

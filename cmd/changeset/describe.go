@@ -3,7 +3,6 @@ package changeset
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -82,7 +81,7 @@ describe is a human view. Use 'changeset get -o json' for the raw record and
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintDescribe(describeChangeSet(cs, sec), "admiral changeset get "+cs.GetUid())
+			return p.PrintDescribe(describeChangeSet(cs, sec), "admiral changeset get "+cs.GetId())
 		},
 	}
 
@@ -118,7 +117,7 @@ func changeSetRunsRequest(cs *changesetv1.ChangeSet) *runv1.ListRunsRequest {
 
 	return &runv1.ListRunsRequest{
 		Parent:   parent,
-		Filter:   filter.Eq("change_set_id", cs.GetUid()),
+		Filter:   filter.Eq("change_set_id", cs.GetId()),
 		PageSize: recentRunsLimit,
 	}
 }
@@ -136,22 +135,22 @@ func environmentPath(cs *changesetv1.ChangeSet) string {
 func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Describe {
 	d := output.NewDescribe()
 	d.Field("Title", cs.Title)
-	d.Field("ID", cs.GetUid())
+	d.Field("ID", cs.GetId())
 	d.Field("Environment", sec.where)
 	d.Field("Description", cs.Description)
 	d.Field("Status", output.FormatEnum(cs.Status))
-	d.Field("Revision", strconv.Itoa(int(cs.HeadRevision)))
+	d.Field("Revision", cs.LatestRevisionId)
 
 	if cs.Behind {
-		d.Field("Behind", "the environment changed since this revision was made; rebase it: admiral changeset rebase "+cs.GetUid())
+		d.Field("Behind", "the environment changed since this revision was made; rebase it: admiral changeset rebase "+cs.GetId())
 	}
 
-	if cs.RevertsChangeSetId != "" {
-		d.Field("Reverts", cs.RevertsChangeSetId)
+	if cs.OriginalId != "" {
+		d.Field("Reverts", cs.OriginalId)
 	}
 
-	if cs.RevertedByChangeSetId != "" {
-		d.Field("Reverted by", cs.RevertedByChangeSetId)
+	if cs.RevertId != "" {
+		d.Field("Reverted by", cs.RevertId)
 	}
 
 	var latest *runv1.Run
@@ -161,7 +160,7 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 
 	switch {
 	case latest != nil:
-		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", latest.GetUid(), output.FormatEnum(latest.Status), output.FormatAge(latest.CreatedAt)))
+		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", latest.GetId(), output.FormatEnum(latest.Status), output.FormatAge(latest.CreatedAt)))
 	case sec.runsErr != nil && cs.LatestRunId != "":
 		d.Field("Last Run", cs.LatestRunId)
 	default:
@@ -196,7 +195,7 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 	} else if len(sec.runs) > 0 {
 		rows := make([][]string, 0, len(sec.runs))
 		for _, r := range sec.runs {
-			rows = append(rows, []string{r.GetUid(), output.FormatEnum(r.Status), output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
+			rows = append(rows, []string{r.GetId(), output.FormatEnum(r.Status), output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
 		}
 
 		d.Table("Runs", []string{"ID", "Status", "Created By", "Age"}, rows)
@@ -218,7 +217,7 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 func changesInBrief(c *changesetv1.ComponentDiff) string {
 	var leaves []output.Leaf
 	for _, pd := range c.Paths {
-		leaves = append(leaves, output.Leaves(pd.DisplayPath, pd.BeforePresent, pd.BeforeJson, pd.AfterPresent, pd.AfterJson)...)
+		leaves = append(leaves, output.Leaves(pd.GetPath().GetDisplay(), pd.BeforePresent, pd.BeforeJson, pd.AfterPresent, pd.AfterJson)...)
 	}
 
 	var out string
@@ -256,12 +255,12 @@ func changesInBrief(c *changesetv1.ComponentDiff) string {
 func nextSteps(cs *changesetv1.ChangeSet, latest *runv1.Run, sec csSections) []string {
 	var hints []string
 	if n := len(sec.diff.GetComponents()); n > 0 {
-		hints = append(hints, "To see every value, run: admiral changeset diff "+cs.GetUid())
+		hints = append(hints, "To see every value, run: admiral changeset diff "+cs.GetId())
 	}
 
 	if sec.moreRuns {
 		hints = append(hints, fmt.Sprintf("Showing the %d most recent runs. To list them all, run: admiral run list %s --changeset %s",
-			recentRunsLimit, sec.where, cs.GetUid()))
+			recentRunsLimit, sec.where, cs.GetId()))
 	}
 
 	if cs.Status != changesetv1.ChangeSet_OPEN {
@@ -270,13 +269,13 @@ func nextSteps(cs *changesetv1.ChangeSet, latest *runv1.Run, sec csSections) []s
 
 	switch {
 	case latest == nil && cs.LatestRunId == "":
-		hints = append(hints, "To plan it, run: admiral changeset plan "+cs.GetUid())
+		hints = append(hints, "To plan it, run: admiral changeset plan "+cs.GetId())
 	case latest == nil:
 	case latest.Status == runv1.Run_PLANNED:
-		hints = append(hints, "To apply it, run: admiral changeset apply "+cs.GetUid())
+		hints = append(hints, "To apply it, run: admiral changeset apply "+cs.GetId())
 	case latest.Status == runv1.Run_FAILED:
-		hints = append(hints, "To see why the last run failed, run: admiral run describe "+latest.GetUid(),
-			"To plan it again, run: admiral changeset plan "+cs.GetUid())
+		hints = append(hints, "To see why the last run failed, run: admiral run describe "+latest.GetId(),
+			"To plan it again, run: admiral changeset plan "+cs.GetId())
 	}
 
 	return hints

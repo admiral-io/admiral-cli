@@ -97,10 +97,10 @@ func (t *targetFlags) apply(ctx context.Context, cmd *cobra.Command, agents agen
 
 		a := e.Agents[0]
 
-		k := a.GetKubernetes()
+		k := a.GetSettings().GetKubernetes()
 		if k == nil {
-			k = &environmentv1.KubernetesSettings{}
-			a.Settings = &environmentv1.AgentAssignment_Kubernetes{Kubernetes: k}
+			k = &environmentv1.KubernetesAssignmentSettings{}
+			a.Settings = &environmentv1.AssignmentSettings{Kind: &environmentv1.AssignmentSettings_Kubernetes{Kubernetes: k}}
 		}
 
 		k.DefaultNamespace = t.namespace
@@ -123,8 +123,8 @@ func (t *targetFlags) apply(ctx context.Context, cmd *cobra.Command, agents agen
 	return paths, nil
 }
 
-// agentUID is the agt- uid an assignment holds, for an agent named by
-// name or uid. A name is read once to learn it.
+// agentUID is the agt- id an assignment holds, for an agent named by
+// name or id. A name is read once to learn it.
 func agentUID(ctx context.Context, agents agentv1.AgentAPIClient, ref string) (string, error) {
 	if resolve.IsID("agt", ref) {
 		return ref, nil
@@ -140,7 +140,7 @@ func agentUID(ctx context.Context, agents agentv1.AgentAPIClient, ref string) (s
 		return "", err
 	}
 
-	return resp.GetAgent().GetUid(), nil
+	return resp.GetAgent().GetId(), nil
 }
 
 // agentIDs is the assignments as one cell.
@@ -158,7 +158,7 @@ func namespaces(e *environmentv1.Environment) string {
 	var ns []string
 
 	for _, a := range e.Agents {
-		if k := a.GetKubernetes(); k != nil && k.DefaultNamespace != "" {
+		if k := a.GetSettings().GetKubernetes(); k != nil && k.DefaultNamespace != "" {
 			ns = append(ns, k.DefaultNamespace)
 		}
 	}

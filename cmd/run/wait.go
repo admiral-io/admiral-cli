@@ -31,7 +31,7 @@ var (
 // happens to it without someone acting.
 func Settled(s runv1.Run_Status) bool {
 	switch s {
-	case runv1.Run_PREPARING, runv1.Run_QUEUED, runv1.Run_PLANNING,
+	case runv1.Run_RENDERING, runv1.Run_QUEUED, runv1.Run_PLANNING,
 		runv1.Run_APPLYING, runv1.Run_STATUS_UNSPECIFIED:
 		return false
 	}
@@ -99,7 +99,7 @@ func (p *Progress) End() {
 // canceled context ends the wait, not the run.
 func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout time.Duration, stopUnenrolled bool, progress io.Writer) (*runv1.Run, error) {
 	if !Settled(cur.GetStatus()) {
-		output.Writef(progress, "Run %s is %s\n", cur.GetUid(), progressStatus(cur))
+		output.Writef(progress, "Run %s is %s\n", cur.GetId(), progressStatus(cur))
 	}
 
 	deadline := time.Now().Add(timeout)
@@ -134,7 +134,7 @@ func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout tim
 
 		next := resp.GetRun()
 		if progressStatus(next) != progressStatus(cur) && !Settled(next.GetStatus()) {
-			output.Writef(progress, "Run %s is %s\n", next.GetUid(), progressStatus(next))
+			output.Writef(progress, "Run %s is %s\n", next.GetId(), progressStatus(next))
 		}
 
 		cur = next
@@ -151,15 +151,15 @@ func WaitError(err error, r *runv1.Run) error {
 	switch e := err.(type) {
 	case errWaitElapsed:
 		return &cmderr.Error{
-			Err:  fmt.Errorf("run %s is still %s; it continues on the server", e.last.GetUid(), describeStatus(e.last)),
+			Err:  fmt.Errorf("run %s is still %s; it continues on the server", e.last.GetId(), describeStatus(e.last)),
 			Code: cmderr.ExitTimeout,
-			Hint: "To wait again, run: admiral run describe " + r.GetUid() + " --wait",
+			Hint: "To wait again, run: admiral run describe " + r.GetId() + " --wait",
 		}
 	case errWaitBroken:
 		return &cmderr.Error{
-			Err:  fmt.Errorf("lost track of run %s while it was %s: %w", e.last.GetUid(), describeStatus(e.last), e.err),
+			Err:  fmt.Errorf("lost track of run %s while it was %s: %w", e.last.GetId(), describeStatus(e.last), e.err),
 			Code: cmderr.ExitError,
-			Hint: "The run continues on the server. To check on it, run: admiral run describe " + r.GetUid() + " --wait",
+			Hint: "The run continues on the server. To check on it, run: admiral run describe " + r.GetId() + " --wait",
 		}
 	case errNotEnrolled:
 		agent, key := "its agent", "admiral agent enrollment-key <agent>"
@@ -168,11 +168,11 @@ func WaitError(err error, r *runv1.Run) error {
 		}
 
 		return &cmderr.Error{
-			Err:  fmt.Errorf("run %s is queued: %s has never enrolled", r.GetUid(), agent),
+			Err:  fmt.Errorf("run %s is queued: %s has never enrolled", r.GetId(), agent),
 			Code: cmderr.ExitError,
 			Hint: "Install the agent with its enrollment key; the run starts once it enrolls.\n" +
 				"To issue a new key, run: " + key + "\n" +
-				"To follow the run, run: admiral run describe " + r.GetUid() + " --wait",
+				"To follow the run, run: admiral run describe " + r.GetId() + " --wait",
 		}
 	}
 
@@ -204,28 +204,28 @@ func Outcome(r *runv1.Run) error {
 			msg = r.GetPlan().GetStatusReason()
 		}
 
-		return cmderr.Reported(fmt.Errorf("run %s failed: %s", r.GetUid(), msg))
+		return cmderr.Reported(fmt.Errorf("run %s failed: %s", r.GetId(), msg))
 	case runv1.Run_PARTIAL:
 		return cmderr.Reported(&cmderr.Error{
-			Err:  fmt.Errorf("run %s applied partway; the environment is held", r.GetUid()),
+			Err:  fmt.Errorf("run %s applied partway; the environment is held", r.GetId()),
 			Code: cmderr.ExitError,
-			Hint: HoldHint(r.GetChangeSetId(), r.GetUid()),
+			Hint: HoldHint(r.GetChangeSetId(), r.GetId()),
 		})
 	case runv1.Run_UNKNOWN:
 		return cmderr.Reported(&cmderr.Error{
-			Err:  fmt.Errorf("run %s's apply never reported, so what it changed is unknown; the environment is held", r.GetUid()),
+			Err:  fmt.Errorf("run %s's apply never reported, so what it changed is unknown; the environment is held", r.GetId()),
 			Code: cmderr.ExitError,
-			Hint: UnknownHint(r.GetChangeSetId(), r.GetUid()),
+			Hint: UnknownHint(r.GetChangeSetId(), r.GetId()),
 		})
 	case runv1.Run_UNHEALTHY:
 		return cmderr.Reported(&cmderr.Error{
 			Err: fmt.Errorf("run %s wrote everything, and %s did not become healthy; the environment is not held",
-				r.GetUid(), strings.Join(unhealthy(r), ", ")),
+				r.GetId(), strings.Join(unhealthy(r), ", ")),
 			Code: cmderr.ExitError,
 			Hint: UnhealthyHint(r),
 		})
 	case runv1.Run_SUPERSEDED:
-		return cmderr.Reported(fmt.Errorf("run %s was superseded by a newer plan", r.GetUid()))
+		return cmderr.Reported(fmt.Errorf("run %s was superseded by a newer plan", r.GetId()))
 	}
 
 	return nil
@@ -248,7 +248,7 @@ func unhealthy(r *runv1.Run) []string {
 // a component unhealthy. Nothing is held, so the usual next step is a new
 // changeset with the fix; putting the component back is a revert of it alone.
 func UnhealthyHint(r *runv1.Run) string {
-	hint := "To see why, run: admiral run logs " + r.GetUid() + "\n" +
+	hint := "To see why, run: admiral run logs " + r.GetId() + "\n" +
 		"To fix it forward, put the fix in a new changeset"
 	if cs := r.GetChangeSetId(); cs != "" {
 		for _, c := range unhealthy(r) {
@@ -356,12 +356,12 @@ func Refusal(err error, verb, target string) error {
 	return err
 }
 
-// runName is r's name, or one built from its uid when the server left the
+// runName is r's name, or one built from its id when the server left the
 // name out.
 func runName(r *runv1.Run) string {
 	if r.GetResourceName() != "" {
 		return r.GetResourceName()
 	}
 
-	return names.Run(r.GetUid())
+	return names.Run(r.GetId())
 }

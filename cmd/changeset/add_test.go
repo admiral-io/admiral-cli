@@ -24,14 +24,14 @@ func TestAddEditsPutSetsAfterTheComponent(t *testing.T) {
 
 	msg := es[1].GetSetValue()
 	require.Equal(t, "hello", msg.GetComponent())
-	require.Equal(t, []string{"message"}, keys(msg.GetPathSegments()))
+	require.Equal(t, []string{"message"}, keys(msg.GetPath().GetSegments()))
 	require.JSONEq(t, `"hello from dev"`, msg.GetValueJson())
 
-	require.Equal(t, []string{"annotations", "a.b"}, keys(es[2].GetSetValue().GetPathSegments()))
+	require.Equal(t, []string{"annotations", "a.b"}, keys(es[2].GetSetValue().GetPath().GetSegments()))
 
 	// --set-string comes last, as helm applies it, and stays a string.
 	build := es[3].GetSetValue()
-	require.Equal(t, []string{"build"}, keys(build.GetPathSegments()))
+	require.Equal(t, []string{"build"}, keys(build.GetPath().GetSegments()))
 	require.JSONEq(t, `"0042"`, build.GetValueJson())
 }
 
@@ -42,7 +42,7 @@ func TestAddSetPathStartsInsideTheComponent(t *testing.T) {
 	es, err := addEdits("api", src, nil, []string{"api.port=8080"}, nil)
 	require.NoError(t, err)
 	require.Empty(t, es[0].GetAddComponent().GetValuesJson(), "no file, no values")
-	require.Equal(t, []string{"api", "port"}, keys(es[1].GetSetValue().GetPathSegments()))
+	require.Equal(t, []string{"api", "port"}, keys(es[1].GetSetValue().GetPath().GetSegments()))
 }
 
 func TestAddSetWithoutAValueIsUsage(t *testing.T) {
