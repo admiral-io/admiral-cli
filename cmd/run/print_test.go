@@ -87,7 +87,6 @@ func TestPlannedRunHints(t *testing.T) {
 
 	groups := planned(&environmentv1.ApprovalRule{Groups: []*environmentv1.ApprovalRule_GroupApproval{{GroupId: "grp-1", Approvals: 2}}})
 	assert.Contains(t, render(t, Print, groups), "It needs 2 approval(s)")
-
 }
 
 func TestApplyShowsWhatEachComponentChanged(t *testing.T) {

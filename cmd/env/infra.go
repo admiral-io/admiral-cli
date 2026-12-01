@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	commonv1 "buf.build/gen/go/admiral/common/protocolbuffers/go/admiral/common/v1"
-
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/structpb"
 
