@@ -24,7 +24,7 @@ import (
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
-// runID checks s is a run uid or a run's full name and returns the uid,
+// runID checks s is a run id or a run's full name and returns the id,
 // the form messages show.
 func runID(s string) (string, error) {
 	if !resolve.IsID("run", names.Last(s)) || (strings.Contains(s, "/") && names.Segment(s, "runs") == "") {
@@ -164,7 +164,7 @@ or every run you can see.`,
 
 			return p.PrintList(output.List{
 				Kind: "runs", Items: output.Messages(runs), NextPageToken: next,
-				Name: func(i int) string { return runs[i].GetUid() },
+				Name: func(i int) string { return runs[i].GetId() },
 			}, runTable.Render(p, runs...))
 		},
 	}
@@ -175,7 +175,7 @@ or every run you can see.`,
 }
 
 // listRequest lists the runs under parent, an environment or the `-`
-// wildcard, narrowed to one changeset (a cs- uid or its name) when given.
+// wildcard, narrowed to one changeset (a cs- id or its name) when given.
 func listRequest(parent, changeSet string) *runv1.ListRunsRequest {
 	req := &runv1.ListRunsRequest{Parent: parent}
 	if changeSet != "" {
@@ -211,7 +211,7 @@ and apply, and '-o json' for the raw record.`,
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(r, r.GetUid(), runTable.Render(p, r))
+			return p.PrintOne(r, r.GetId(), runTable.Render(p, r))
 		},
 	}
 

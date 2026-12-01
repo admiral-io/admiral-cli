@@ -98,7 +98,7 @@ func readComponentSections(ctx context.Context, c sdkclient.AdmiralClient, comp 
 		return nil
 	})
 	g.Go(func() error {
-		sec.runs, sec.unreadableEnvs, sec.runsErr = runningVersions(gctx, c.Environment(), comp.GetUid())
+		sec.runs, sec.unreadableEnvs, sec.runsErr = runningVersions(gctx, c.Environment(), comp.GetId())
 		return nil
 	})
 
@@ -138,7 +138,7 @@ func componentVersions(ctx context.Context, c registryv1.RegistryAPIClient, comp
 }
 
 // runningVersions is every environment running the component, by the
-// version uid it runs, as project/environment paths, and how many
+// version id it runs, as project/environment paths, and how many
 // environments the caller cannot read. One list across every environment,
 // filtered to the component.
 func runningVersions(ctx context.Context, c environmentv1.EnvironmentAPIClient, componentID string) (map[string][]string, int32, error) {
@@ -282,13 +282,13 @@ func versionName(v *registryv1.Version) string {
 func describeComponent(comp *registryv1.Component, sec componentSections) *output.Describe {
 	d := output.NewDescribe()
 	d.Field("Name", comp.GetName())
-	d.Field("ID", comp.GetUid())
+	d.Field("ID", comp.GetId())
 	d.Field("Description", comp.Description)
 	d.Fields("Labels", output.LabelLines(comp.Labels))
 
 	sources := map[string]string{}
 	if sec.source != nil {
-		sources[sec.source.GetUid()] = sec.source.GetName()
+		sources[sec.source.GetId()] = sec.source.GetName()
 	}
 
 	d.Field("Origin", originLabel(comp.Origin, sources))
@@ -325,7 +325,7 @@ func describeVersions(d *output.Describe, sec componentSections) {
 
 		rows := make([][]string, 0, len(shown))
 		for _, v := range shown {
-			runs := strings.Join(sec.runs[v.GetUid()], ", ")
+			runs := strings.Join(sec.runs[v.GetId()], ", ")
 			if sec.runsErr != nil {
 				runs = "<unavailable>"
 			}

@@ -44,7 +44,7 @@ func TestAnd(t *testing.T) {
 }
 
 func TestAnyOf(t *testing.T) {
-	require.Equal(t, "", AnyOf("uid", nil))
-	require.Equal(t, `uid = "env-a"`, AnyOf("uid", []string{"env-a"}))
-	require.Equal(t, `(uid = "env-a" OR uid = "o\"neil")`, AnyOf("uid", []string{"env-a", `o"neil`}))
+	require.Equal(t, "", AnyOf("id", nil))
+	require.Equal(t, `id = "env-a"`, AnyOf("id", []string{"env-a"}))
+	require.Equal(t, `(id = "env-a" OR id = "o\"neil")`, AnyOf("id", []string{"env-a", `o"neil`}))
 }

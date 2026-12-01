@@ -108,13 +108,13 @@ func TestListAllExcludesPageToken(t *testing.T) {
 func TestEnvironmentRowsSayWhatRunsWhere(t *testing.T) {
 	ago := timestamppb.New(time.Now().Add(-39 * time.Minute))
 	envs := []*environmentv1.Environment{
-		{Uid: "env-dev000000001", ResourceName: "projects/shop/environments/dev", Name: "dev", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-aaaaaaaaaaaa", AppliedAt: ago}},
-		{Uid: "env-prod00000001", ResourceName: "projects/shop/environments/prod", Name: "prod", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-bbbbbbbbbbbb", AppliedAt: ago},
+		{Id: "env-dev000000001", ResourceName: "projects/shop/environments/dev", Name: "dev", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-aaaaaaaaaaaa", AppliedAt: ago}},
+		{Id: "env-prod00000001", ResourceName: "projects/shop/environments/prod", Name: "prod", LastApply: &environmentv1.LastApply{ChangeSetId: "cs-bbbbbbbbbbbb", AppliedAt: ago},
 			Hold: &environmentv1.Hold{ChangeSetId: "cs-cccccccccccc"}},
-		{Uid: "env-stage0000001", ResourceName: "projects/shop/environments/staging", Name: "staging"},
+		{Id: "env-stage0000001", ResourceName: "projects/shop/environments/staging", Name: "staging"},
 	}
 	comps := []*environmentv1.EnvironmentComponent{
-		{ResourceName: "projects/shop/environments/dev/components/podinfo", Name: "podinfo", Version: &changesetv1.VersionRef{Reference: "6.8.0", Digest: "sha256:3902c9ddbe75aaaa"}},
+		{ResourceName: "projects/shop/environments/dev/components/podinfo", Name: "podinfo", Version: &changesetv1.VersionRef{Requested: "6.8.0", Digest: "sha256:3902c9ddbe75aaaa"}},
 		{ResourceName: "projects/shop/environments/prod/components/podinfo", Name: "podinfo", Version: &changesetv1.VersionRef{VersionId: "ver-x", Digest: "sha256:d0659ccea357aaaa"}},
 	}
 	runs := []*runv1.Run{{ResourceName: "projects/shop/environments/dev/runs/run-000000000001", Status: runv1.Run_APPLYING}}

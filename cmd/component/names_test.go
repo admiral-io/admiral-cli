@@ -53,7 +53,7 @@ func (c *liveClient) ListEnvironmentComponents(_ context.Context, req *environme
 }
 
 // Where a component runs is one list across every environment, filtered
-// by the component's uid, and each environment is named as typed.
+// by the component's id, and each environment is named as typed.
 func TestRunningVersionsListsAcrossEnvironments(t *testing.T) {
 	c := &liveClient{}
 	runs, unreadable, err := runningVersions(context.Background(), c, "cmp-1")
@@ -71,17 +71,17 @@ type sourcesByUID struct {
 
 func (c *sourcesByUID) ListSources(_ context.Context, req *sourcev1.ListSourcesRequest, _ ...grpc.CallOption) (*sourcev1.ListSourcesResponse, error) {
 	c.filter = req.GetFilter()
-	return &sourcev1.ListSourcesResponse{Sources: []*sourcev1.Source{{Uid: "src-1", ResourceName: "sources/argo-helm", Name: "argo-helm"}}}, nil
+	return &sourcev1.ListSourcesResponse{Sources: []*sourcev1.Source{{Id: "src-1", ResourceName: "sources/argo-helm", Name: "argo-helm"}}}, nil
 }
 
-// A table names an origin's source by its name, read by uid in one call.
+// A table names an origin's source by its name, read by id in one call.
 func TestSourceNamesReadsByUID(t *testing.T) {
 	c := &sourcesByUID{}
 	comps := []*registryv1.Component{
 		{Origin: sourceOrigin("src-1", "a")}, {Origin: sourceOrigin("src-2", "b")}, {Origin: sourceOrigin("src-1", "c")}, {Origin: publishedOrigin},
 	}
 	got := sourceNames(&cobra.Command{}, c, comps...)
-	assert.Equal(t, `(uid = "src-1" OR uid = "src-2")`, c.filter)
+	assert.Equal(t, `(id = "src-1" OR id = "src-2")`, c.filter)
 	assert.Equal(t, map[string]string{"src-1": "argo-helm"}, got)
 
 	c = &sourcesByUID{}

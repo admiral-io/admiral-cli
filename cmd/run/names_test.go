@@ -49,20 +49,20 @@ type namedRuns struct {
 
 func (s *namedRuns) GetRun(_ context.Context, req *runv1.GetRunRequest, _ ...grpc.CallOption) (*runv1.GetRunResponse, error) {
 	s.got = append(s.got, req.GetResourceName())
-	return &runv1.GetRunResponse{Run: &runv1.Run{Uid: testRunID, Status: runv1.Run_NO_CHANGES}}, nil
+	return &runv1.GetRunResponse{Run: &runv1.Run{Id: testRunID, Status: runv1.Run_NO_CHANGES}}, nil
 }
 
 func TestWaitPollsTheRunByName(t *testing.T) {
 	noPollDelay(t)
 
 	stub := &namedRuns{}
-	start := &runv1.Run{ResourceName: "projects/shop/environments/prod/runs/" + testRunID, Uid: testRunID, Status: runv1.Run_PLANNING}
+	start := &runv1.Run{ResourceName: "projects/shop/environments/prod/runs/" + testRunID, Id: testRunID, Status: runv1.Run_PLANNING}
 	_, err := Wait(context.Background(), stub, start, DefaultWaitTimeout, false, &bytes.Buffer{})
 	require.NoError(t, err)
 	require.Equal(t, []string{"projects/shop/environments/prod/runs/" + testRunID}, stub.got)
 
 	stub = &namedRuns{}
-	_, err = Wait(context.Background(), stub, &runv1.Run{Uid: testRunID, Status: runv1.Run_PLANNING}, DefaultWaitTimeout, false, &bytes.Buffer{})
+	_, err = Wait(context.Background(), stub, &runv1.Run{Id: testRunID, Status: runv1.Run_PLANNING}, DefaultWaitTimeout, false, &bytes.Buffer{})
 	require.NoError(t, err)
 	require.Equal(t, []string{"projects/-/environments/-/runs/" + testRunID}, stub.got, "a run without a name is read by uid")
 }

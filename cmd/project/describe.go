@@ -74,7 +74,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 
 			d := output.NewDescribe()
 			d.Field("Name", short)
-			d.Field("ID", a.GetUid())
+			d.Field("ID", a.GetId())
 			d.Field("Description", a.Description)
 			d.Fields("Labels", output.LabelLines(a.Labels))
 			d.Field("Created", output.FormatDescribeTime(a.CreatedAt))
@@ -92,7 +92,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 			} else {
 				runRows := make([][]string, 0, len(runs.GetRuns()))
 				for _, r := range runs.GetRuns() {
-					runRows = append(runRows, []string{r.GetUid(), names.Segment(r.GetResourceName(), "environments"), output.FormatEnum(r.GetStatus()),
+					runRows = append(runRows, []string{r.GetId(), names.Segment(r.GetResourceName(), "environments"), output.FormatEnum(r.GetStatus()),
 						output.OrEmpty(r.GetChangeSetId()), output.FormatAge(r.GetCreatedAt())})
 				}
 

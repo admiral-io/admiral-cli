@@ -76,7 +76,7 @@ func throughSource(cmd *cobra.Command, c sourcev1.SourceAPIClient, nameOrID, nam
 	}
 
 	return through{
-		sourceID: src.GetUid(), artifact: artifact, version: version,
+		sourceID: src.GetId(), artifact: artifact, version: version,
 		label: fmt.Sprintf("%s %s from %s", what, version, src.GetName()),
 	}, nil
 }

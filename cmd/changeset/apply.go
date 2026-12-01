@@ -78,7 +78,7 @@ approved by it. The changeset's author cannot approve it.`,
 				return runcmd.Refusal(err, "admiral changeset", csID)
 			}
 
-			output.Confirmed(cmd.ErrOrStderr(), "changeset", csID, "approved ("+r.GetUid()+")")
+			output.Confirmed(cmd.ErrOrStderr(), "changeset", csID, "approved ("+r.GetId()+")")
 
 			return nil
 		},
@@ -216,15 +216,15 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 	case runv1.Run_PLANNED:
 		return cs, r, nil
 	case runv1.Run_NO_CHANGES:
-		return nil, nil, fmt.Errorf("%s's latest plan (%s) found nothing to change", csID, r.GetUid())
-	case runv1.Run_PREPARING, runv1.Run_QUEUED, runv1.Run_PLANNING:
-		return nil, nil, cmderr.WithHint(fmt.Errorf("%s is still planning (%s)", csID, r.GetUid()),
-			"Wait for it: 'admiral run describe "+r.GetUid()+" --wait'.")
+		return nil, nil, fmt.Errorf("%s's latest plan (%s) found nothing to change", csID, r.GetId())
+	case runv1.Run_RENDERING, runv1.Run_QUEUED, runv1.Run_PLANNING:
+		return nil, nil, cmderr.WithHint(fmt.Errorf("%s is still planning (%s)", csID, r.GetId()),
+			"Wait for it: 'admiral run describe "+r.GetId()+" --wait'.")
 	case runv1.Run_FAILED:
 		return nil, nil, cmderr.WithHint(fmt.Errorf("%s's latest plan failed: %s", csID, r.GetPlan().GetStatusReason()),
 			"Fix the changeset and plan again: 'admiral changeset plan "+csID+"'.")
 	default:
-		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetUid(),
+		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetId(),
 			output.FormatEnumKebab(r.GetStatus()))
 	}
 }
@@ -238,7 +238,7 @@ func showPlan(ctx context.Context, w io.Writer, c sdkclient.AdmiralClient, cs *c
 		return err
 	}
 
-	output.Writef(w, "%s  %q  by %s  (%s)\n\n", cs.GetUid(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()), r.GetUid())
+	output.Writef(w, "%s  %q  by %s  (%s)\n\n", cs.GetId(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()), r.GetId())
 	writePlan(w, diff.GetDiff(), r, full)
 
 	return nil
@@ -251,5 +251,5 @@ func writePlan(w io.Writer, d *agentv1.PlanDiff, r *runv1.Run, full bool) {
 		return
 	}
 
-	runcmd.WriteBriefDiff(w, d, r.GetPlan(), r.GetUid())
+	runcmd.WriteBriefDiff(w, d, r.GetPlan(), r.GetId())
 }

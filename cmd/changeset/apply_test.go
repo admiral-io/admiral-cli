@@ -26,15 +26,15 @@ func latestWith(t *testing.T, cs *changesetv1.ChangeSet, r *runv1.Run) (*runv1.R
 }
 
 func TestLatestPlanIsThePlannedRun(t *testing.T) {
-	r, err := latestWith(t, &changesetv1.ChangeSet{Uid: csID, LatestRunId: runID},
-		&runv1.Run{Uid: runID, Status: runv1.Run_PLANNED})
+	r, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID},
+		&runv1.Run{Id: runID, Status: runv1.Run_PLANNED})
 	require.NoError(t, err)
-	require.Equal(t, runID, r.GetUid())
+	require.Equal(t, runID, r.GetId())
 }
 
 // Each state that cannot be approved or applied says what to do instead.
 func TestLatestPlanRefusesWhatIsNotWaitingOnAPlan(t *testing.T) {
-	_, err := latestWith(t, &changesetv1.ChangeSet{Uid: csID}, nil)
+	_, err := latestWith(t, &changesetv1.ChangeSet{Id: csID}, nil)
 	require.EqualError(t, err, csID+" has not been planned")
 	require.Contains(t, cmderr.Hint(err), "admiral changeset plan "+csID)
 
@@ -49,8 +49,8 @@ func TestLatestPlanRefusesWhatIsNotWaitingOnAPlan(t *testing.T) {
 		{runv1.Run_APPLIED, "is applied, not waiting on a plan", ""},
 	}
 	for _, tc := range cases {
-		_, err := latestWith(t, &changesetv1.ChangeSet{Uid: csID, LatestRunId: runID},
-			&runv1.Run{Uid: runID, Status: tc.status})
+		_, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID},
+			&runv1.Run{Id: runID, Status: tc.status})
 		require.ErrorContains(t, err, tc.want, tc.status.String())
 
 		if tc.hint != "" {
@@ -74,7 +74,7 @@ func TestShowPlan(t *testing.T) {
 	var w bytes.Buffer
 
 	err := showPlan(context.Background(), &w, c,
-		&changesetv1.ChangeSet{Uid: csID, Title: "First deploy"}, &runv1.Run{Uid: runID}, false)
+		&changesetv1.ChangeSet{Id: csID, Title: "First deploy"}, &runv1.Run{Id: runID}, false)
 	require.NoError(t, err)
 	require.Contains(t, w.String(), csID+`  "First deploy"`)
 	require.Contains(t, w.String(), "("+runID+")")
@@ -83,7 +83,7 @@ func TestShowPlan(t *testing.T) {
 	// --full shows the resource whole, its changed line marked.
 	w.Reset()
 	require.NoError(t, showPlan(context.Background(), &w, c,
-		&changesetv1.ChangeSet{Uid: csID, Title: "First deploy"}, &runv1.Run{Uid: runID}, true))
+		&changesetv1.ChangeSet{Id: csID, Title: "First deploy"}, &runv1.Run{Id: runID}, true))
 	require.Contains(t, w.String(), "~ hello: apps/v1 Deployment shop-dev/hello (update)\n  - replicas: 1\n  + replicas: 2\n")
 }
 

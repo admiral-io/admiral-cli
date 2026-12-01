@@ -85,7 +85,7 @@ names another; get never prepares one, 'admiral changeset plan' does.
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
 
-			return p.PrintOne(resp.ChangeSet, resp.GetChangeSet().GetUid(), changeSetTable.Render(p, resp.ChangeSet))
+			return p.PrintOne(resp.ChangeSet, resp.GetChangeSet().GetId(), changeSetTable.Render(p, resp.ChangeSet))
 		},
 	}
 
@@ -214,7 +214,7 @@ func lastPlanned(cmd *cobra.Command, c sdkclient.AdmiralClient, csName string) (
 	}
 
 	rev := run.Run.GetRevisionId()
-	if head := resp.Head; head != nil && head.GetUid() != rev {
+	if head := resp.LatestRevision; head != nil && head.GetId() != rev {
 		output.Writef(cmd.ErrOrStderr(), "Warning: this is %s, last planned by %s; the head is revision %d and not yet planned\n",
 			rev, runID, head.Number)
 	}

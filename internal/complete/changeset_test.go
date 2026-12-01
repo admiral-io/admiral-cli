@@ -28,8 +28,8 @@ func (m *changeSetClient) GetChangeSet(_ context.Context, req *changesetv1.GetCh
 	}
 
 	return &changesetv1.GetChangeSetResponse{
-		ChangeSet: &changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/cs-000000000001", Uid: "cs-000000000001"},
-		Head:      &changesetv1.Revision{Entries: []*changesetv1.Entry{{Component: "worker"}, {Component: "api"}}},
+		ChangeSet:      &changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/cs-000000000001", Id: "cs-000000000001"},
+		LatestRevision: &changesetv1.Revision{Entries: []*changesetv1.Entry{{Component: "worker"}, {Component: "api"}}},
 	}, nil
 }
 

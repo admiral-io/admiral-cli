@@ -25,11 +25,11 @@ func Environment(project, environment string) string {
 // AnyEnvironment is the parent that lists across every environment.
 const AnyEnvironment = "projects/-/environments/-"
 
-// ChangeSet names a changeset from a cs- uid or its full name. A uid is
+// ChangeSet names a changeset from a cs- id or its full name. An id is
 // enough to address it, so the project and environment read as Any.
 func ChangeSet(ref string) string { return under(ref, "changesets") }
 
-// Run names a run from a run- uid or its full name.
+// Run names a run from a run- id or its full name.
 func Run(ref string) string { return under(ref, "runs") }
 
 func under(ref, collection string) string {

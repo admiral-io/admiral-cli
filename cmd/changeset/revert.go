@@ -70,14 +70,14 @@ The changeset is named by its ID.`,
 			cs := resp.GetChangeSet()
 
 			p := output.NewPrinter(cmd, opts.OutputFormat)
-			if cs.GetUid() == target {
-				output.Confirmed(p.Err(), "changeset", cs.GetUid(), fmt.Sprintf("revision %d reverts it", cs.GetHeadRevision()))
+			if cs.GetId() == target {
+				output.Confirmed(p.Err(), "changeset", cs.GetId(), fmt.Sprintf("revision %d reverts it", resp.GetRevision().GetNumber()))
 			} else {
-				output.Confirmed(p.Err(), "changeset", cs.GetUid(), "opened to revert "+target)
+				output.Confirmed(p.Err(), "changeset", cs.GetId(), "opened to revert "+target)
 			}
 
 			if !po.plan {
-				return p.PrintOne(cs, cs.GetUid(), changeSetTable.Render(p, cs))
+				return p.PrintOne(cs, cs.GetId(), changeSetTable.Render(p, cs))
 			}
 
 			got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: cs.GetResourceName()})
@@ -85,7 +85,7 @@ The changeset is named by its ID.`,
 				return err
 			}
 
-			return planRevision(cmd, opts, c.Run(), got.GetChangeSet(), got.GetHead(), po)
+			return planRevision(cmd, opts, c.Run(), got.GetChangeSet(), got.GetLatestRevision(), po)
 		},
 	}
 

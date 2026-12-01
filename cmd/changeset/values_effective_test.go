@@ -19,7 +19,7 @@ func source(origin changesetv1.ValueSource_Origin, keys ...string) *changesetv1.
 		segs = append(segs, &changesetv1.PathSegment{Segment: &changesetv1.PathSegment_Key{Key: k}})
 	}
 
-	return &changesetv1.ValueSource{PathSegments: segs, Origin: origin}
+	return &changesetv1.ValueSource{Path: &changesetv1.ValuePath{Segments: segs}, Origin: origin}
 }
 
 // Each value names the layer it came from: a scalar on its line, a map or

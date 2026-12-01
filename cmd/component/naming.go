@@ -6,7 +6,7 @@ import (
 	registryv1 "go.admiral.io/sdk/proto/admiral/api/registry/v1"
 )
 
-// componentName is the resource name of a component typed as a name or uid.
+// componentName is the resource name of a component typed as a name or id.
 func componentName(ref string) string {
 	if strings.HasPrefix(ref, "components/") {
 		return ref

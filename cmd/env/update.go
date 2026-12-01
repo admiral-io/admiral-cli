@@ -24,7 +24,6 @@ func newUpdateCmd(opts *client.Options) *cobra.Command {
 		labelStrs   []string
 		target      targetFlags
 		infra       infraFlags
-		track       trackFlag
 	)
 
 	cmd := &cobra.Command{
@@ -88,8 +87,8 @@ one that is dropped stops serving the environment.`,
 			}
 
 			targetChanged := cmd.Flags().Changed("agent") || cmd.Flags().Changed("namespace") || cmd.Flags().Changed("approvals")
-			if len(paths) == 0 && !rename && !targetChanged && !infra.changed(cmd) && !track.changed(cmd) {
-				return cmderr.Usage("at least one of --name, --description, --label, --agent, --namespace, --approvals, --engine, --backend, --track or --after-merge must be specified")
+			if len(paths) == 0 && !rename && !targetChanged && !infra.changed(cmd) {
+				return cmderr.Usage("at least one of --name, --description, --label, --agent, --namespace, --approvals, --engine or --backend must be specified")
 			}
 
 			c, err := client.CreateClient(cmd.Context(), opts)
@@ -132,19 +131,12 @@ one that is dropped stops serving the environment.`,
 
 			paths = append(paths, targetPaths...)
 
-			infraPaths, err := infra.apply(cmd, e)
+			infraPaths, err := infra.apply(cmd.Context(), cmd, c.Agent(), e)
 			if err != nil {
 				return err
 			}
 
 			paths = append(paths, infraPaths...)
-
-			trackPaths, err := track.apply(cmd, e)
-			if err != nil {
-				return err
-			}
-
-			paths = append(paths, trackPaths...)
 
 			if len(paths) > 0 {
 				resp, err := c.Environment().UpdateEnvironment(cmd.Context(), &environmentv1.UpdateEnvironmentRequest{
@@ -184,7 +176,6 @@ one that is dropped stops serving the environment.`,
 	target.register(cmd, "agent to deploy through, by name or agt- id (repeatable; replaces the list)",
 		"the Kubernetes namespace components render into unless they name one (needs exactly one agent)")
 	infra.register(cmd)
-	track.register(cmd)
 
 	return cmd
 }
@@ -204,9 +195,8 @@ func settingChanges(before, after *environmentv1.Environment) []string {
 	change("approvals", approvals(before), approvals(after))
 	change("agents", agentIDs(before), agentIDs(after))
 	change("namespace", namespaces(before), namespaces(after))
-	change("engine", engineName(before.GetInfraEngine()), engineName(after.GetInfraEngine()))
-	change("backend", backendName(before.GetInfraBackend()), backendName(after.GetInfraBackend()))
-	change("tracking", trackingName(before.GetTracking()), trackingName(after.GetTracking()))
+	change("engine", engineName(infraSettings(before).GetEngine()), engineName(infraSettings(after).GetEngine()))
+	change("backend", backendName(infraSettings(before).GetBackend()), backendName(infraSettings(after).GetBackend()))
 
 	return out
 }

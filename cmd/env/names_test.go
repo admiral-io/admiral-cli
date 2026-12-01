@@ -105,12 +105,12 @@ type agentRecorder struct {
 
 func (s *agentRecorder) ListAgents(_ context.Context, req *agentv1.ListAgentsRequest, _ ...grpc.CallOption) (*agentv1.ListAgentsResponse, error) {
 	s.filter = req.GetFilter()
-	return &agentv1.ListAgentsResponse{Agents: []*agentv1.Agent{{Uid: "agt-aaaaaaaaaaaa", ResourceName: "agents/prod-cluster", Name: "prod-cluster"}}}, nil
+	return &agentv1.ListAgentsResponse{Agents: []*agentv1.Agent{{Id: "agt-aaaaaaaaaaaa", ResourceName: "agents/prod-cluster", Name: "prod-cluster"}}}, nil
 }
 
 func (s *agentRecorder) GetAgent(_ context.Context, req *agentv1.GetAgentRequest, _ ...grpc.CallOption) (*agentv1.GetAgentResponse, error) {
 	s.got = append(s.got, req.GetResourceName())
-	return &agentv1.GetAgentResponse{Agent: &agentv1.Agent{Uid: "agt-bbbbbbbbbbbb", ResourceName: req.GetResourceName()}}, nil
+	return &agentv1.GetAgentResponse{Agent: &agentv1.Agent{Id: "agt-bbbbbbbbbbbb", ResourceName: req.GetResourceName()}}, nil
 }
 
 type envRecorder struct {
@@ -142,7 +142,7 @@ func TestDescribeReadsByNameAndParent(t *testing.T) {
 	require.Equal(t, "status = OPEN", c.changeSet.list.GetFilter())
 
 	got := agentNames(ctx, c, []*environmentv1.AgentAssignment{{AgentId: "agt-aaaaaaaaaaaa"}, {AgentId: "agt-cccccccccccc"}})
-	require.Equal(t, `(uid = "agt-aaaaaaaaaaaa" OR uid = "agt-cccccccccccc")`, c.agents.filter)
+	require.Equal(t, `(id = "agt-aaaaaaaaaaaa" OR id = "agt-cccccccccccc")`, c.agents.filter)
 	require.Equal(t, map[string]string{"agt-aaaaaaaaaaaa": "prod-cluster"}, got, "an agent is shown by its name")
 
 	v := componentValues(ctx, c, []*environmentv1.EnvironmentComponent{{ResourceName: prodName + "/components/api", Name: "api"}})
@@ -155,7 +155,7 @@ func TestDescribeReadsByNameAndParent(t *testing.T) {
 	require.Equal(t, []string{"projects/-/environments/-/changesets/cs-1111aaaa2222"}, c.changeSet.got)
 }
 
-// An assignment holds the agent's uid, so a name is read for it and a uid
+// An assignment holds the agent's id, so a name is read for it and an id
 // passes through.
 func TestAgentUID(t *testing.T) {
 	c := newRecorder()

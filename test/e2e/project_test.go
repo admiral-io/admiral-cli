@@ -26,7 +26,7 @@ func TestApp_RoundTrip(t *testing.T) {
 		Succeeds().StdoutContains("NAME").StdoutContains(name)
 
 	var app struct {
-		UID          string            `json:"uid"`
+		ID           string            `json:"id"`
 		ResourceName string            `json:"resourceName"`
 		Name         string            `json:"name"`
 		Description  string            `json:"description"`
@@ -34,14 +34,14 @@ func TestApp_RoundTrip(t *testing.T) {
 	}
 	cli.Run("project", "get", name, "-o", "json").DecodeJSON(&app)
 
-	if app.Name != name || app.ResourceName != "projects/"+name || app.Description != "e2e round trip" || app.Labels["suite"] != "e2e" || app.UID == "" {
+	if app.Name != name || app.ResourceName != "projects/"+name || app.Description != "e2e round trip" || app.Labels["suite"] != "e2e" || app.ID == "" {
 		t.Fatalf("app get -o json returned %+v", app)
 	}
 
 	cli.Run("project", "get", name, "-o", "name").Succeeds().StdoutIs(name + "\n")
 
 	// The uid addresses the same resource.
-	cli.Run("project", "get", app.UID, "-o", "name").Succeeds().StdoutIs(name + "\n")
+	cli.Run("project", "get", app.ID, "-o", "name").Succeeds().StdoutIs(name + "\n")
 
 	// list: table, -o name one per line, -o json a bare array.
 	cli.Run("project", "list").Succeeds().StdoutContains(name)

@@ -81,7 +81,7 @@ func newListCmd(opts *client.Options) *cobra.Command {
 				Kind:          "changesets",
 				Scope:         envTarget,
 				Items:         output.Messages(css),
-				Name:          func(i int) string { return css[i].GetUid() },
+				Name:          func(i int) string { return css[i].GetId() },
 				NextPageToken: next,
 			}, changeSetTable.Render(p, css...))
 		},

@@ -296,7 +296,7 @@ func resourceName(md protoreflect.MessageDescriptor) string {
 
 var patternVar = regexp.MustCompile(`\{[a-z_]+\}`)
 
-// typedSegment are the collections whose names are uids, not short names.
+// typedSegment are the collections whose names are ids, not short names.
 var typedSegment = map[string]bool{"changeset": true, "run": true, "job": true, "user": true, "version": true, "invitation": true}
 
 // wellKnown fills the types whose meaning is in their value, so a
@@ -368,7 +368,8 @@ var idPrefixes = map[string]string{
 	"run": "run", "revision": "rev", "job": "job", "service_account": "sa", "user": "usr",
 	"organization": "org", "assignment": "asg", "group": "grp", "issuer": "iss", "credential": "cred",
 	"template": "cmp", "component": "cmp", "version": "ver", "api_key": "key", "key": "key",
-	"source": "src", "integration": "int", "connection": "int", "invitation": "inv",
+	"source": "src", "integration": "int", "connection": "con", "invitation": "inv",
+	"original": "cs", "revert": "cs", "successor": "cmp", "owner": "usr",
 }
 
 func stringFor(f protoreflect.FieldDescriptor) string {
@@ -377,7 +378,7 @@ func stringFor(f protoreflect.FieldDescriptor) string {
 	case name == "next_page_token":
 		// A real list ends; a token on every page would page forever.
 		return ""
-	case name == "id" || name == "uid":
+	case name == "id":
 		return typedID(snake(string(f.ContainingMessage().Name())))
 	case name == "resource_name":
 		return resourceName(f.ContainingMessage())
@@ -401,8 +402,8 @@ func stringFor(f protoreflect.FieldDescriptor) string {
 	return "x"
 }
 
-// typedID is a uid for kind, matched by its last word so latest_run and
-// reverts_change_set take run- and cs-.
+// typedID is an id for kind, matched by its last word so latest_run and
+// original take run- and cs-.
 func typedID(kind string) string {
 	for k := kind; k != ""; {
 		if p, ok := idPrefixes[k]; ok {

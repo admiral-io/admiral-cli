@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	commonv1 "buf.build/gen/go/admiral/common/protocolbuffers/go/admiral/common/v1"
 	"github.com/spf13/cobra"
 
 	"go.admiral.io/cli/internal/client"
@@ -72,7 +73,7 @@ func placementEdit(comp, namespace string, extra []string) (*changesetv1.Edit, e
 
 	return &changesetv1.Edit{Edit: &changesetv1.Edit_SetSettings{SetSettings: &changesetv1.SetSettings{
 		Component: comp,
-		Settings: &changesetv1.ComponentSettings{Kind: &changesetv1.ComponentSettings_Kubernetes{
+		Settings: &changesetv1.ComponentSettings{Kind: commonv1.AgentKind_KUBERNETES, Settings: &changesetv1.ComponentSettings_Kubernetes{
 			Kubernetes: &changesetv1.KubernetesComponentSettings{
 				Namespace:       namespace,
 				ExtraNamespaces: extra,
@@ -148,7 +149,7 @@ func printWarnings(w io.Writer, warnings []string, violations []*changesetv1.Vio
 	}
 
 	for _, v := range violations {
-		output.Writef(w, "Violation: %s %s: %s\n", v.Component, v.Path, v.Message)
+		output.Writef(w, "Violation: %s %s: %s\n", v.Component, v.GetPath().GetDisplay(), v.Message)
 	}
 }
 
@@ -176,9 +177,9 @@ func setEdit(a valuesfile.Assignment, forceString bool) (*changesetv1.Edit, erro
 	}
 
 	return &changesetv1.Edit{Edit: &changesetv1.Edit_SetValue{SetValue: &changesetv1.SetValue{
-		Component:    a.Component,
-		PathSegments: pathSegments(a.Path),
-		ValueJson:    js,
+		Component: a.Component,
+		Path:      &changesetv1.ValuePath{Segments: pathSegments(a.Path), Display: displayPath(a.Path)},
+		ValueJson: js,
 	}}}, nil
 }
 

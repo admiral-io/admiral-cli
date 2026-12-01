@@ -1,6 +1,6 @@
 // Package filter builds AIP-160 filter expressions for the API's List
 // methods: `resource_name = "projects/web"`, `name = "web"`, `status = OPEN`, `labels.team = "x"`,
-// `(uid = "a" OR uid = "b")`. Every user-supplied value goes through Quote,
+// `(id = "a" OR id = "b")`. Every user-supplied value goes through Quote,
 // so it cannot break out of its string literal.
 package filter
 
@@ -63,7 +63,7 @@ func And(preds ...string) string {
 }
 
 // AnyOf builds a group matching field against any of values:
-// (uid = "a" OR uid = "b"). One value needs no parentheses, and none
+// (id = "a" OR id = "b"). One value needs no parentheses, and none
 // gives "". The caller keeps len(values) within MaxComparisons.
 func AnyOf(field string, values []string) string {
 	terms := make([]string, len(values))

@@ -17,7 +17,7 @@ import (
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 )
 
-// changeSetRef is a changeset as typed: its cs- uid or full name, or
+// changeSetRef is a changeset as typed: its cs- id or full name, or
 // project/environment for that environment's one open changeset.
 type changeSetRef struct {
 	id       string // the cs- uid or full name as typed
@@ -97,7 +97,7 @@ func (r changeSetRef) resolve(ctx context.Context, c sdkclient.AdmiralClient) (s
 		}
 
 		for _, cs := range css {
-			fmt.Fprintf(&b, "\n  %s  %q  by %s", cs.GetUid(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()))
+			fmt.Fprintf(&b, "\n  %s  %q  by %s", cs.GetId(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()))
 
 			if cs.GetBehind() {
 				b.WriteString("  (behind)")

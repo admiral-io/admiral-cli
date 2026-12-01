@@ -90,14 +90,14 @@ func first[T proto.Message](t *testing.T, s *deployServer, method string) T {
 
 func deployChangeSet() *changesetv1.ChangeSet {
 	return &changesetv1.ChangeSet{
-		Uid: deployCS, ResourceName: deployCSName, Title: "admiral-platform 35bd16b",
-		Status: changesetv1.ChangeSet_OPEN, HeadRevision: 2, LatestRunId: deployRun,
+		Id: deployCS, ResourceName: deployCSName, Title: "admiral-platform 35bd16b",
+		Status: changesetv1.ChangeSet_OPEN, LatestRevisionId: "rev-2", LatestRunId: deployRun,
 	}
 }
 
 func plannedRun() *runv1.Run {
 	return &runv1.Run{
-		Uid: deployRun, ResourceName: deployRunNm, ChangeSetId: deployCS, Status: runv1.Run_PLANNED,
+		Id: deployRun, ResourceName: deployRunNm, ChangeSetId: deployCS, Status: runv1.Run_PLANNED,
 		Plan: &runv1.PlanPhase{PlanDigest: deployDigest},
 	}
 }
@@ -127,7 +127,7 @@ func (s *deployServer) EditChangeSet(_ context.Context, req *changesetv1.EditCha
 
 	return &changesetv1.EditChangeSetResponse{
 		ChangeSet: deployChangeSet(),
-		Revision:  &changesetv1.Revision{Uid: "rev-d3pl0y000002", Number: 2},
+		Revision:  &changesetv1.Revision{Id: "rev-d3pl0y000002", Number: 2},
 	}, nil
 }
 
@@ -135,8 +135,8 @@ func (s *deployServer) GetChangeSet(_ context.Context, req *changesetv1.GetChang
 	s.record("GetChangeSet", req)
 
 	return &changesetv1.GetChangeSetResponse{
-		ChangeSet: deployChangeSet(),
-		Head:      &changesetv1.Revision{Uid: "rev-d3pl0y000002", Number: 2},
+		ChangeSet:      deployChangeSet(),
+		LatestRevision: &changesetv1.Revision{Id: "rev-d3pl0y000002", Number: 2},
 	}, nil
 }
 
@@ -144,7 +144,7 @@ func (s *deployServer) GetComponentValues(_ context.Context, req *changesetv1.Ge
 	s.record("GetComponentValues", req)
 
 	return &changesetv1.GetComponentValuesResponse{
-		TreeJson: `{"image":{"tag":"cea12b5"}}`, HeadRevision: 2, BaseDigest: deployDigest,
+		TreeJson: `{"image":{"tag":"cea12b5"}}`, LatestRevisionNumber: 2, BaseDigest: deployDigest,
 	}, nil
 }
 
@@ -235,12 +235,12 @@ func TestDeployListsOpenChangeSetsAsJSON(t *testing.T) {
 	assert.Equal(t, "projects/admiral/environments/prod", req.GetParent())
 	assert.Equal(t, "status = OPEN", req.GetFilter())
 
-	// The script selects by title and passes .uid to discard.
+	// The script selects by title and passes .id to discard.
 	var css []map[string]any
 
 	require.NoError(t, json.Unmarshal([]byte(out), &css))
 	require.Len(t, css, 1)
-	assert.Equal(t, deployCS, css[0]["uid"])
+	assert.Equal(t, deployCS, css[0]["id"])
 	assert.Equal(t, "admiral-platform 35bd16b", css[0]["title"])
 }
 
@@ -290,7 +290,7 @@ func TestDeployAddsThePublishedChart(t *testing.T) {
 
 	set := edit.GetEdits()[1].GetSetValue()
 	assert.Equal(t, "admiral-platform", set.GetComponent())
-	assert.Equal(t, []string{"image", "tag"}, keys(set.GetPathSegments()))
+	assert.Equal(t, []string{"image", "tag"}, keys(set.GetPath().GetSegments()))
 
 	run := first[*runv1.CreateRunRequest](t, srv, "CreateRun")
 	assert.Equal(t, "projects/admiral/environments/prod", run.GetParent())
@@ -316,7 +316,7 @@ func TestDeploySetsTheVersionAndTheImageTag(t *testing.T) {
 	assert.Equal(t, deployDigest, to.GetEdits()[0].GetSetVersion().GetReference())
 
 	tag := as[*changesetv1.EditChangeSetRequest](t, edits[1]).GetEdits()[0].GetSetValue()
-	assert.Equal(t, []string{"image", "tag"}, keys(tag.GetPathSegments()))
+	assert.Equal(t, []string{"image", "tag"}, keys(tag.GetPath().GetSegments()))
 	assert.Equal(t, `"35bd16b"`, tag.GetValueJson())
 }
 

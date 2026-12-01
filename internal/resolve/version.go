@@ -15,7 +15,7 @@ func VersionTags(ctx context.Context, c registryv1.RegistryAPIClient, refs []*ch
 	tags := map[string][]string{}
 
 	for _, v := range refs {
-		if v == nil || v.VersionId == "" || isTag(v.Reference) {
+		if v == nil || v.VersionId == "" || isTag(v.Requested) {
 			continue
 		}
 
@@ -44,7 +44,7 @@ func VersionLabel(v *changesetv1.VersionRef, tags map[string][]string) string {
 	hex := strings.TrimPrefix(v.Digest, "sha256:")
 	short := "sha256:" + hex[:min(len(hex), 12)]
 
-	tag := v.Reference
+	tag := v.Requested
 	if !isTag(tag) {
 		tag = ""
 		if ts := tags[v.VersionId]; len(ts) > 0 {

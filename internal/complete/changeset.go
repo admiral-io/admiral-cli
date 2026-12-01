@@ -80,7 +80,7 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 		}
 
 		env = names.EnvironmentOf(resp.GetChangeSet().GetResourceName())
-		for _, e := range resp.GetHead().GetEntries() {
+		for _, e := range resp.GetLatestRevision().GetEntries() {
 			added = append(added, e.GetComponent())
 		}
 	}

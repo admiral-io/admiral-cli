@@ -11,7 +11,7 @@ import (
 )
 
 func valueConflict(path ...string) *changesetv1.Conflict {
-	return &changesetv1.Conflict{Component: "api", Kind: changesetv1.Conflict_VALUE, PathSegments: pathSegments(path),
+	return &changesetv1.Conflict{Component: "api", Kind: changesetv1.Conflict_VALUE, Path: &changesetv1.ValuePath{Segments: pathSegments(path), Display: displayPath(path)},
 		ChangeSetValueJson: `"1.5"`, EnvironmentValueJson: `"1.4"`, EnvironmentChangeSetId: "cs-aaaaaaaaaaaa"}
 }
 
@@ -30,7 +30,7 @@ func TestRebaseResolvesEachConflictByItsFlag(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 	assert.Equal(t, changesetv1.Resolution_CHANGE_SET, got[0].Keep)
-	assert.Equal(t, []string{"image", "tag"}, keys(got[0].PathSegments))
+	assert.Equal(t, []string{"image", "tag"}, keys(got[0].GetPath().GetSegments()))
 	assert.Equal(t, changesetv1.Conflict_VERSION, got[1].Kind)
 	assert.Equal(t, changesetv1.Resolution_ENVIRONMENT, got[1].Keep)
 	assert.Equal(t, changesetv1.Conflict_REMOVED, got[2].Kind)

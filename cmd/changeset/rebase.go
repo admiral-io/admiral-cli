@@ -86,7 +86,7 @@ the changeset's approvals.`,
 				return err
 			}
 
-			head := got.GetChangeSet().GetHeadRevision()
+			head := got.GetLatestRevision().GetNumber()
 
 			resp, err := c.ChangeSet().RebaseChangeSet(cmd.Context(), &changesetv1.RebaseChangeSetRequest{
 				ResourceName: csName,
@@ -164,8 +164,8 @@ func parseKeeps(changeSet, env []string) ([]keep, error) {
 }
 
 func conflictPath(c *changesetv1.Conflict) []string {
-	keys := make([]string, 0, len(c.GetPathSegments()))
-	for _, s := range c.GetPathSegments() {
+	keys := make([]string, 0, len(c.GetPath().GetSegments()))
+	for _, s := range c.GetPath().GetSegments() {
 		keys = append(keys, s.GetKey())
 	}
 
@@ -210,7 +210,7 @@ func resolveConflicts(csID string, conflicts []*changesetv1.Conflict, wanted []k
 			return nil, cmderr.Usage("%s was removed from the environment; only --keep-environment %s resolves it", k.component, k.component)
 		}
 
-		out = append(out, &changesetv1.Resolution{Component: c.GetComponent(), Kind: c.GetKind(), PathSegments: c.GetPathSegments(), Keep: k.side})
+		out = append(out, &changesetv1.Resolution{Component: c.GetComponent(), Kind: c.GetKind(), Path: c.GetPath(), Keep: k.side})
 	}
 
 	for i, k := range wanted {

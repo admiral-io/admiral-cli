@@ -189,8 +189,8 @@ func scopedCmd(t *testing.T, app string) *cobra.Command {
 // shopWithEnvs is one project, shop (id app-1), with two environments.
 func shopWithEnvs() (*appClient, *envClient) {
 	apps := &appClient{pages: [][]*projectv1.Project{{
-		{Uid: "prj-000000000001", ResourceName: "projects/shop", Name: "shop", Description: "Storefront"},
-		{Uid: "prj-000000000002", ResourceName: "projects/shipping", Name: "shipping"},
+		{Id: "prj-000000000001", ResourceName: "projects/shop", Name: "shop", Description: "Storefront"},
+		{Id: "prj-000000000002", ResourceName: "projects/shipping", Name: "shipping"},
 	}}}
 	envs := &envClient{envs: []*environmentv1.Environment{
 		{ResourceName: "projects/shop/environments/prod", Name: "prod", Description: "Production"},

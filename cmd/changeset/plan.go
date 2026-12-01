@@ -73,17 +73,17 @@ approve' and 'admiral changeset apply'.`,
 				return err
 			}
 
-			if resp.Head == nil {
+			if resp.LatestRevision == nil {
 				return cmderr.WithHint(fmt.Errorf("%s has no revision to plan", csID),
 					"To edit it, run: admiral changeset set "+csID+" <component>.<path>=<value>")
 			}
 
-			if want := ifRevision(cmd, ifRev); want != nil && *want != resp.Head.Number {
-				return cmderr.WithHint(fmt.Errorf("%s is at revision %d, not %d", csID, resp.Head.Number, *want),
+			if want := ifRevision(cmd, ifRev); want != nil && *want != resp.LatestRevision.Number {
+				return cmderr.WithHint(fmt.Errorf("%s is at revision %d, not %d", csID, resp.LatestRevision.Number, *want),
 					"To see the head, run: admiral changeset diff "+csID)
 			}
 
-			return planRevision(cmd, opts, c.Run(), resp.ChangeSet, resp.Head, po)
+			return planRevision(cmd, opts, c.Run(), resp.ChangeSet, resp.LatestRevision, po)
 		},
 	}
 
@@ -138,19 +138,19 @@ func (po *planOptions) check(cmd *cobra.Command) error {
 // for it to settle. The exit code is the run's outcome.
 func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPIClient, cs *changesetv1.ChangeSet, rev *changesetv1.Revision, po planOptions) error {
 	if rev == nil {
-		return fmt.Errorf("the server returned no revision for %s", cs.GetUid())
+		return fmt.Errorf("the server returned no revision for %s", cs.GetId())
 	}
 
 	env := names.EnvironmentOf(cs.GetResourceName())
 	if env == "" {
-		return fmt.Errorf("the server returned no environment for %s", cs.GetUid())
+		return fmt.Errorf("the server returned no environment for %s", cs.GetId())
 	}
 
 	resp, err := runs.CreateRun(cmd.Context(), &runv1.CreateRunRequest{
 		Parent: env,
 		Run: &runv1.Run{
-			ChangeSetId: cs.GetUid(),
-			Source:      &runv1.Run_RevisionId{RevisionId: rev.GetUid()},
+			ChangeSetId: cs.GetId(),
+			Source:      &runv1.Run_RevisionId{RevisionId: rev.GetId()},
 		},
 	})
 	if err != nil {
@@ -160,7 +160,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 	r := resp.Run
 	p := output.NewPrinter(cmd, opts.OutputFormat)
 	progress := runcmd.NewProgress(p.Err(), false)
-	output.Writef(progress, "Planning %s revision %d in %s\n", cs.GetUid(), rev.GetNumber(), r.GetUid())
+	output.Writef(progress, "Planning %s revision %d in %s\n", cs.GetId(), rev.GetNumber(), r.GetId())
 
 	if !po.noWait {
 		done, err := runcmd.Wait(cmd.Context(), runs, r, po.waitTimeout, true, progress)

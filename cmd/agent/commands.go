@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	commonv1 "buf.build/gen/go/admiral/common/protocolbuffers/go/admiral/common/v1"
 	"github.com/spf13/cobra"
 
 	"go.admiral.io/cli/internal/client"
@@ -128,9 +129,9 @@ signs in by its service account, not its name.`,
 	return cmd
 }
 
-var agentKinds = map[string]agentv1.Agent_Kind{
-	"kubernetes": agentv1.Agent_KUBERNETES,
-	"infra":      agentv1.Agent_INFRA,
+var agentKinds = map[string]commonv1.AgentKind{
+	"kubernetes": commonv1.AgentKind_KUBERNETES,
+	"infra":      commonv1.AgentKind_INFRA,
 }
 
 func newCreateCmd(opts *client.Options) *cobra.Command {
@@ -208,15 +209,15 @@ func createAgent(cmd *cobra.Command, c sdkclient.AdmiralClient, format output.Fo
 
 // agentCharts are the charts each kind of agent installs from, named for
 // the agent's image. The OCI reference needs no helm repo add.
-var agentCharts = map[agentv1.Agent_Kind]string{
-	agentv1.Agent_KUBERNETES: "admiral-k8s-agent",
-	agentv1.Agent_INFRA:      "admiral-infra-agent",
+var agentCharts = map[commonv1.AgentKind]string{
+	commonv1.AgentKind_KUBERNETES: "admiral-k8s-agent",
+	commonv1.AgentKind_INFRA:      "admiral-infra-agent",
 }
 
 // writeEnrollment prints the agent's id, its key with the expiry the server
 // set, and the Helm install that enrolls it.
 func writeEnrollment(w io.Writer, a *agentv1.Agent, key *agentv1.EnrollmentKey) {
-	fmt.Fprintf(w, "\nAgent %s created.\n", a.GetUid())
+	fmt.Fprintf(w, "\nAgent %s created.\n", a.GetId())
 	fmt.Fprintf(w, "\nEnrollment key (single use, expires %s):\n%s\n",
 		output.FormatDescribeTime(key.GetExpiresAt()), key.GetSecret())
 
@@ -410,7 +411,7 @@ func parseGrant(cmd *cobra.Command, c sdkclient.AdmiralClient, target string) (*
 			return nil, err
 		}
 
-		g.Target = &agentv1.AgentGrant_ProjectId{ProjectId: resp.GetProject().GetUid()}
+		g.Target = &agentv1.AgentGrant_ProjectId{ProjectId: resp.GetProject().GetId()}
 	case "env":
 		app, env, err := flags.EnvTarget(cmd, "", ref)
 		if err != nil {
@@ -427,7 +428,7 @@ func parseGrant(cmd *cobra.Command, c sdkclient.AdmiralClient, target string) (*
 			return nil, err
 		}
 
-		g.Target = &agentv1.AgentGrant_EnvironmentId{EnvironmentId: resp.GetEnvironment().GetUid()}
+		g.Target = &agentv1.AgentGrant_EnvironmentId{EnvironmentId: resp.GetEnvironment().GetId()}
 	case "group":
 		g.Target = &agentv1.AgentGrant_GroupId{GroupId: ref}
 	default:

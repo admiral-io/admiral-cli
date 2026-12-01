@@ -16,7 +16,7 @@ var apiKeyTable = output.Table[*apikeyv1.ApiKey]{
 	{Header: "LAST-USED", Cell: lastUsed},
 	{Header: "EXPIRES", Cell: expires},
 	{Header: "AGE", Cell: func(k *apikeyv1.ApiKey) string { return output.FormatAge(k.CreatedAt) }},
-	{Header: "ID", Wide: true, Cell: func(k *apikeyv1.ApiKey) string { return k.GetUid() }},
+	{Header: "ID", Wide: true, Cell: func(k *apikeyv1.ApiKey) string { return k.GetId() }},
 }
 
 func lastUsed(k *apikeyv1.ApiKey) string {

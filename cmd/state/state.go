@@ -68,7 +68,7 @@ func workspace(ctx context.Context, c sdkclient.AdmiralClient, cmd *cobra.Comman
 		return "", "", err
 	}
 
-	organization, err := c.Organization().GetOrganization(ctx, &organizationv1.GetOrganizationRequest{})
+	organization, err := c.Organization().GetOrganization(ctx, &organizationv1.GetOrganizationRequest{ResourceName: "organizations/me"})
 	if err != nil {
 		return "", "", err
 	}

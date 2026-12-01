@@ -15,7 +15,7 @@ import (
 )
 
 var runTable = output.Table[*runv1.Run]{
-	{Header: "ID", Cell: func(r *runv1.Run) string { return r.GetUid() }},
+	{Header: "ID", Cell: func(r *runv1.Run) string { return r.GetId() }},
 	{Header: "STATUS", Cell: describeStatus},
 	{Header: "SOURCE", Cell: source},
 	{Header: "CHANGES", Cell: func(r *runv1.Run) string { return changeSummary(r.GetPlan().GetComponents()) }},
@@ -34,11 +34,7 @@ func environment(r *runv1.Run) string {
 }
 
 func source(r *runv1.Run) string {
-	if r.GetRevisionId() != "" {
-		return r.GetRevisionId()
-	}
-
-	return output.FormatEnumKebab(r.GetDesired().GetMode())
+	return r.GetRevisionId()
 }
 
 // changeSummary counts resource changes the way a plan reads:
@@ -138,18 +134,12 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		d.Trailer(diff)
 	}
 
-	d.Field("ID", r.GetUid())
+	d.Field("ID", r.GetId())
 	d.Field("Environment", environment(r))
 
-	if r.GetRevisionId() != "" {
-		d.Field("Changeset", ChangeSetLabel(r.GetChangeSetId(), title))
-		d.Field("Revision", r.GetRevisionId())
-	} else {
-		d.Field("Desired", output.FormatEnumKebab(r.GetDesired().GetMode()))
-	}
-
+	d.Field("Changeset", ChangeSetLabel(r.GetChangeSetId(), title))
+	d.Field("Revision", r.GetRevisionId())
 	d.Field("Status", describeStatus(r))
-	d.Field("Trigger", output.FormatEnumKebab(r.GetTrigger()))
 	d.Field("Created by", output.FormatActorWithID(r.GetCreatedBy()))
 	d.Field("Created", output.FormatDescribeTime(r.GetCreatedAt()))
 
@@ -235,7 +225,7 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 
 	// The counts say how much changes; the diff says what.
 	if !diffShown && changeSummary(r.GetPlan().GetComponents()) != "" {
-		d.Hint("To see the changes, run: admiral run diff " + r.GetUid())
+		d.Hint("To see the changes, run: admiral run diff " + r.GetId())
 	}
 
 	switch r.GetStatus() {
@@ -245,13 +235,13 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		}
 	case runv1.Run_FAILED:
 		if r.GetApply() == nil {
-			d.Hint("To see why the plan failed, run: admiral run diff " + r.GetUid())
+			d.Hint("To see why the plan failed, run: admiral run diff " + r.GetId())
 		}
 
-		d.Hint("To see the agent's output, run: admiral run logs " + r.GetUid())
+		d.Hint("To see the agent's output, run: admiral run logs " + r.GetId())
 	case runv1.Run_UNKNOWN:
 		d.Hint("Its apply never reported, so what it changed is unknown.")
-		d.Hint(UnknownHint(r.GetChangeSetId(), r.GetUid()))
+		d.Hint(UnknownHint(r.GetChangeSetId(), r.GetId()))
 	case runv1.Run_UNHEALTHY:
 		d.Hint("It wrote everything and nothing is held, but a component did not become healthy.")
 		d.Hint(UnhealthyHint(r))
@@ -263,7 +253,7 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 // nextSteps says how to act on a planned run: through its changeset when it
 // has one, approving first only when the environment asks for approvals.
 func nextSteps(r *runv1.Run) []string {
-	verb, target := "admiral run", r.GetUid()
+	verb, target := "admiral run", r.GetId()
 	if r.GetChangeSetId() != "" {
 		verb, target = "admiral changeset", r.GetChangeSetId()
 	}
