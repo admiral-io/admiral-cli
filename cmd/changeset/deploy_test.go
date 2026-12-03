@@ -244,6 +244,16 @@ func TestDeployListsOpenChangeSetsAsJSON(t *testing.T) {
 	assert.Equal(t, "admiral-platform 35bd16b", css[0]["title"])
 }
 
+func TestListWithNoEnvironmentReadsAcrossEveryOne(t *testing.T) {
+	srv, addr := startDeployServer(t)
+
+	runDeploy(t, addr, output.FormatJSON, "list", "--status", "open")
+
+	req := as[*changesetv1.ListChangeSetsRequest](t, srv.got(t, "ListChangeSets")[0])
+	assert.Equal(t, "projects/-/environments/-", req.GetParent())
+	assert.Equal(t, "status = OPEN", req.GetFilter())
+}
+
 func TestDeployDiscardsByUIDOrName(t *testing.T) {
 	for _, ref := range []string{deployCS, deployCSName} {
 		srv, addr := startDeployServer(t)

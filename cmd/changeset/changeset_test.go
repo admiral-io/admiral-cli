@@ -68,7 +68,6 @@ func TestPositionalUsageErrors(t *testing.T) {
 		{[]string{"create"}, "missing argument: create <project>/<environment>"},
 		{[]string{"get"}, "missing argument: get <changeset>"},
 		{[]string{"discard"}, "missing argument: discard <changeset>"},
-		{[]string{"list"}, "missing argument: list <project>/<environment>"},
 		{[]string{"revert"}, "missing argument: revert <changeset>"},
 		{[]string{"bogus"}, `unknown command "bogus" for "changeset"`},
 	}
@@ -147,11 +146,8 @@ func TestCreate_SetIsParsedBeforeTheNetwork(t *testing.T) {
 	requireAccepted(t, err, args...)
 }
 
-func TestList_RequiresAnEnvironmentPath(t *testing.T) {
-	_, err := run(t, "list")
-	requireUsage(t, err, "missing argument: list <project>/<environment>")
-
-	_, err = run(t, "list", "prod")
+func TestList_NamesAnEnvironmentByItsPath(t *testing.T) {
+	_, err := run(t, "list", "prod")
 	requireUsage(t, err, "no project specified")
 	require.Contains(t, cmderr.Hint(err), "changeset list shop/prod")
 
@@ -162,6 +158,8 @@ func TestList_RequiresAnEnvironmentPath(t *testing.T) {
 	require.ErrorContains(t, err, "unknown flag: --env")
 
 	for _, args := range [][]string{
+		{"list"},
+		{"list", "--status", "open"},
 		{"list", "shop/prod"},
 		{"list", envID, "--status", "open"},
 	} {
