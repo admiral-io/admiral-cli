@@ -236,13 +236,21 @@ func writeEnrollment(w io.Writer, a *agentv1.Agent, key *agentv1.EnrollmentKey) 
 	fmt.Fprintf(w, `
 Install it where it runs, before the key expires:
 
-  kubectl create namespace admiral-system
-  kubectl -n admiral-system create secret generic %s \
-    --from-literal=key=%s
-  helm install %s %s \
-    --namespace admiral-system \
-    --set admiral.serviceAccountId=%s \
-    --set enrollment.existingSecret=%s
+  1. Create the namespace the agent runs in. Skip this if it exists.
+
+       kubectl create namespace admiral-system
+
+  2. Store the enrollment key in a Secret there.
+
+       kubectl --namespace admiral-system create secret generic %s \
+         --from-literal=key=%s
+
+  3. Install the agent with Helm.
+
+       helm install %s %s \
+         --namespace admiral-system \
+         --set admiral.serviceAccountId=%s \
+         --set enrollment.existingSecret=%s
 `, secret, key.GetSecret(), release, "oci://ghcr.io/admiral-io/admiral-helm/"+chart, a.GetServiceAccountId(), secret)
 }
 
