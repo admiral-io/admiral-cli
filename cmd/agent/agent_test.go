@@ -138,12 +138,25 @@ func TestCreatePrintsTheKeyAndTheInstall(t *testing.T) {
 	assert.Equal(t, commonv1.AgentKind_KUBERNETES, agents.req.GetAgent().GetKind())
 	assert.Contains(t, out, "Agent "+agentID+" created.")
 	assert.Contains(t, out, "expires "+output.FormatDescribeTime(timestamppb.New(expires))+"):\n"+keyText+"\n")
-	assert.Contains(t, out, "helm install admiral-k8s-agent-dev oci://ghcr.io/admiral-io/admiral-helm/admiral-k8s-agent \\\n")
-	assert.Contains(t, out, "kubectl create namespace admiral-system\n")
-	assert.Contains(t, out, "kubectl -n admiral-system create secret generic admiral-k8s-agent-dev-enrollment \\\n    --from-literal=key="+keyText+"\n")
-	assert.Contains(t, out, "--namespace admiral-system \\\n")
-	assert.Contains(t, out, "--set admiral.serviceAccountId="+saID+" \\\n")
-	assert.Contains(t, out, "--set enrollment.existingSecret=admiral-k8s-agent-dev-enrollment\n")
+	assert.Contains(t, out, `
+Install it where it runs, before the key expires:
+
+  1. Create the namespace the agent runs in. Skip this if it exists.
+
+       kubectl create namespace admiral-system
+
+  2. Store the enrollment key in a Secret there.
+
+       kubectl --namespace admiral-system create secret generic admiral-k8s-agent-dev-enrollment \
+         --from-literal=key=`+keyText+`
+
+  3. Install the agent with Helm.
+
+       helm install admiral-k8s-agent-dev oci://ghcr.io/admiral-io/admiral-helm/admiral-k8s-agent \
+         --namespace admiral-system \
+         --set admiral.serviceAccountId=`+saID+` \
+         --set enrollment.existingSecret=admiral-k8s-agent-dev-enrollment
+`)
 	assert.NotContains(t, out, "enrollment.key", "the key never goes into release values")
 
 	for _, never := range []string{"serviceAccount.name", "admiral.server", "image.tag", "--version"} {
@@ -161,7 +174,7 @@ func TestCreateInfraPrintsItsOwnChart(t *testing.T) {
 	out, _ := create(t, commonv1.AgentKind_INFRA, time.Now().Add(time.Hour))
 	assert.Contains(t, out, "Agent "+agentID+" created.")
 	assert.Contains(t, out, "helm install admiral-infra-agent-dev oci://ghcr.io/admiral-io/admiral-helm/admiral-infra-agent \\\n")
-	assert.Contains(t, out, "create secret generic admiral-infra-agent-dev-enrollment \\\n    --from-literal=key="+keyText+"\n")
+	assert.Contains(t, out, "create secret generic admiral-infra-agent-dev-enrollment \\\n         --from-literal=key="+keyText+"\n")
 	assert.NotContains(t, out, "admiral-k8s-agent")
 }
 
