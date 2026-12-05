@@ -10,6 +10,7 @@ import (
 	"go.admiral.io/cli/internal/complete"
 	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/flags"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/resolve"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
@@ -22,27 +23,39 @@ func newListCmd(opts *client.Options) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "list <project>/<environment>",
-		Short: "List an environment's changesets",
+		Use:   "list [project/environment]",
+		Short: "List changesets, newest first",
+		Long: `List changesets, newest first: an environment's when one is named, as project/environment,
+or every changeset you can see.`,
 		Example: `  admiral changeset list shop/prod
+
+  # What is open anywhere
+  admiral changeset list --status open
 
   # Open ones only, IDs for scripting
   admiral changeset list shop/prod --status open -o name`,
-		Args:              flags.ExactArgs(1),
+		Args:              flags.RangeArgs(0, 1),
 		ValidArgsFunction: complete.First(complete.Envs(opts)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			envTarget := args[0]
+			envTarget := ""
+			parent := names.AnyEnvironment
 
-			app, env, err := flags.EnvTarget(cmd, "", envTarget)
-			if err != nil {
-				return err
-			}
+			var app, env string
 
-			// Checked before the client is built: dialing first would report
-			// a missing credential for what is a missing argument.
-			if app == "" && !resolve.IsID("env", env) {
-				return cmderr.UsageHint("Give the environment as project/environment: 'admiral changeset list shop/prod'.",
-					"no project specified")
+			if len(args) == 1 {
+				envTarget = args[0]
+
+				var err error
+				if app, env, err = flags.EnvTarget(cmd, "", envTarget); err != nil {
+					return err
+				}
+
+				// Checked before the client is built: dialing first would report
+				// a missing credential for what is a missing argument.
+				if app == "" && !resolve.IsID("env", env) {
+					return cmderr.UsageHint("Give the environment as project/environment: 'admiral changeset list shop/prod'.",
+						"no project specified")
+				}
 			}
 
 			c, err := client.CreateClient(cmd.Context(), opts)
@@ -51,16 +64,17 @@ func newListCmd(opts *client.Options) *cobra.Command {
 			}
 			defer c.Close() //nolint:errcheck
 
-			envName, err := resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, env)
-			if err != nil {
-				return err
+			if envTarget != "" {
+				if parent, err = resolve.Environment(cmd.Context(), c.Environment(), c.Project(), app, env); err != nil {
+					return err
+				}
 			}
 
 			byStatus := statusFilter(status)
 
 			css, next, err := flags.Pages(paging, func(token string) ([]*changesetv1.ChangeSet, string, error) {
 				resp, err := c.ChangeSet().ListChangeSets(cmd.Context(), &changesetv1.ListChangeSetsRequest{
-					Parent:    envName,
+					Parent:    parent,
 					Filter:    byStatus,
 					PageSize:  paging.PageSize,
 					PageToken: token,
