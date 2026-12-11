@@ -251,6 +251,50 @@ type grantClient struct {
 	pages   [][]*agentv1.AgentGrant
 	lists   []*agentv1.ListAgentGrantsRequest
 	deleted []string
+	created *agentv1.CreateAgentGrantRequest
+	err     error
+}
+
+func (m *grantClient) CreateAgentGrant(_ context.Context, req *agentv1.CreateAgentGrantRequest, _ ...grpc.CallOption) (*agentv1.CreateAgentGrantResponse, error) {
+	m.created = req
+	if m.err != nil {
+		return nil, m.err
+	}
+
+	return &agentv1.CreateAgentGrantResponse{Grant: req.GetGrant()}, nil
+}
+
+// A second grant to the same target is ALREADY_EXISTS on the API, and the
+// command stays idempotent: it says so and succeeds. Other errors pass.
+func TestCreateGrantIsIdempotent(t *testing.T) {
+	target := &agentv1.AgentGrant{Target: &agentv1.AgentGrant_ProjectId{ProjectId: "prj-7q2k9m4x8p1c"}}
+
+	testCases := []struct {
+		name    string
+		err     error
+		existed bool
+		wantErr bool
+	}{
+		{name: "new", existed: false},
+		{name: "already granted", err: status.Error(codes.AlreadyExists, "grant exists"), existed: true},
+		{name: "denied", err: status.Error(codes.PermissionDenied, "no"), wantErr: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			grants := &grantClient{err: tc.err}
+
+			existed, err := createGrant(context.Background(), &grantFake{grants: grants}, "agents/prod", target)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.existed, existed)
+			assert.Equal(t, "agents/prod", grants.created.GetParent())
+		})
+	}
 }
 
 func (m *grantClient) ListAgentGrants(_ context.Context, req *agentv1.ListAgentGrantsRequest, _ ...grpc.CallOption) (*agentv1.ListAgentGrantsResponse, error) {
