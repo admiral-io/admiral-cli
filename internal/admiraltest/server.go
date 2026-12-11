@@ -297,7 +297,7 @@ func resourceName(md protoreflect.MessageDescriptor) string {
 var patternVar = regexp.MustCompile(`\{[a-z_]+\}`)
 
 // typedSegment are the collections whose names are ids, not short names.
-var typedSegment = map[string]bool{"changeset": true, "run": true, "job": true, "user": true, "version": true, "invitation": true}
+var typedSegment = map[string]bool{"changeset": true, "run": true, "job": true, "user": true, "version": true, "invitation": true, "grant": true}
 
 // wellKnown fills the types whose meaning is in their value, so a
 // timestamp is a time and a struct holds a value.
@@ -366,7 +366,7 @@ func scalar(f protoreflect.FieldDescriptor, s Shape) protoreflect.Value {
 var idPrefixes = map[string]string{
 	"project": "prj", "environment": "env", "agent": "agt", "change_set": "cs", "changeset": "cs",
 	"run": "run", "revision": "rev", "job": "job", "service_account": "sa", "user": "usr",
-	"organization": "org", "assignment": "asg", "group": "grp", "issuer": "iss", "credential": "cred",
+	"organization": "org", "assignment": "asg", "group": "grp", "issuer": "iss", "credential": "cred", "grant": "agg",
 	"template": "cmp", "component": "cmp", "version": "ver", "api_key": "key", "key": "key",
 	"source": "src", "integration": "int", "connection": "con", "invitation": "inv",
 	"original": "cs", "revert": "cs", "successor": "cmp", "owner": "usr",

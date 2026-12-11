@@ -133,7 +133,7 @@ func addServiceAccount(ctx context.Context, d *output.Describe, c sdkclient.Admi
 // addGrants lists who may use the agent, projects and environments by
 // name. It reports whether the read was denied.
 func addGrants(ctx context.Context, d *output.Describe, c sdkclient.AdmiralClient, a *agentv1.Agent) (bool, error) {
-	resp, err := c.Agent().ListAgentGrants(ctx, &agentv1.ListAgentGrantsRequest{ResourceName: a.GetResourceName()})
+	grants, err := listGrants(ctx, c, a.GetResourceName(), "")
 	switch {
 	case status.Code(err) == codes.PermissionDenied:
 		d.Unavailable("Granted To", cmderr.Format(err))
@@ -142,8 +142,8 @@ func addGrants(ctx context.Context, d *output.Describe, c sdkclient.AdmiralClien
 		return false, err
 	}
 
-	targets := make([]string, 0, len(resp.GetGrants()))
-	for _, g := range resp.GetGrants() {
+	targets := make([]string, 0, len(grants))
+	for _, g := range grants {
 		targets = append(targets, grantName(ctx, c, g))
 	}
 

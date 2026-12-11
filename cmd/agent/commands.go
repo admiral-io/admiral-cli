@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -350,7 +352,7 @@ it. The target is org, a project (project:NAME), one environment
 				return err
 			}
 
-			if _, err := c.Agent().GrantAgentUse(cmd.Context(), &agentv1.GrantAgentUseRequest{ResourceName: agent, Grant: g}); err != nil {
+			if _, err := c.Agent().CreateAgentGrant(cmd.Context(), &agentv1.CreateAgentGrantRequest{Parent: agent, Grant: g}); err != nil {
 				return err
 			}
 
@@ -387,7 +389,11 @@ again or they change it.`,
 				return err
 			}
 
-			if _, err := c.Agent().RevokeAgentUse(cmd.Context(), &agentv1.RevokeAgentUseRequest{ResourceName: agent, Grant: g}); err != nil {
+			if err := revokeGrant(cmd.Context(), c, agent, g); err != nil {
+				if errors.Is(err, errNoGrant) {
+					return fmt.Errorf("agent %s has no grant to %s", args[0], args[1])
+				}
+
 				return err
 			}
 
@@ -444,4 +450,63 @@ func parseGrant(cmd *cobra.Command, c sdkclient.AdmiralClient, target string) (*
 	}
 
 	return g, nil
+}
+
+var errNoGrant = errors.New("no grant to the target")
+
+// revokeGrant deletes every grant of the agent to g's target. A grant is
+// deleted by id, so the target is found through a filtered list first.
+func revokeGrant(ctx context.Context, c sdkclient.AdmiralClient, agent string, g *agentv1.AgentGrant) error {
+	grants, err := listGrants(ctx, c, agent, grantFilter(g))
+	if err != nil {
+		return err
+	}
+
+	if len(grants) == 0 {
+		return errNoGrant
+	}
+
+	for _, found := range grants {
+		if _, err := c.Agent().DeleteAgentGrant(ctx, &agentv1.DeleteAgentGrantRequest{ResourceName: found.GetResourceName()}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func grantFilter(g *agentv1.AgentGrant) string {
+	switch {
+	case g.GetOrganization() != nil:
+		return "organization:*"
+	case g.GetProjectId() != "":
+		return fmt.Sprintf("project_id = %q", g.GetProjectId())
+	case g.GetEnvironmentId() != "":
+		return fmt.Sprintf("environment_id = %q", g.GetEnvironmentId())
+	default:
+		return fmt.Sprintf("group_id = %q", g.GetGroupId())
+	}
+}
+
+func listGrants(ctx context.Context, c sdkclient.AdmiralClient, agent, filter string) ([]*agentv1.AgentGrant, error) {
+	var (
+		grants []*agentv1.AgentGrant
+		token  string
+	)
+
+	for {
+		resp, err := c.Agent().ListAgentGrants(ctx, &agentv1.ListAgentGrantsRequest{
+			Parent: agent, Filter: filter, PageSize: 100, PageToken: token,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		grants = append(grants, resp.GetGrants()...)
+
+		token = resp.GetNextPageToken()
+		if token == "" {
+			return grants, nil
+		}
+	}
 }
