@@ -9,6 +9,8 @@ import (
 
 	commonv1 "buf.build/gen/go/admiral/common/protocolbuffers/go/admiral/common/v1"
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
@@ -352,8 +354,14 @@ it. The target is org, a project (project:NAME), one environment
 				return err
 			}
 
-			if _, err := c.Agent().CreateAgentGrant(cmd.Context(), &agentv1.CreateAgentGrantRequest{Parent: agent, Grant: g}); err != nil {
+			existed, err := createGrant(cmd.Context(), c, agent, g)
+			if err != nil {
 				return err
+			}
+
+			if existed {
+				fmt.Fprintf(cmd.OutOrStdout(), "agent %s already granted to %s\n", args[0], args[1])
+				return nil
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "agent %s granted to %s\n", args[0], args[1])
@@ -450,6 +458,17 @@ func parseGrant(cmd *cobra.Command, c sdkclient.AdmiralClient, target string) (*
 	}
 
 	return g, nil
+}
+
+// createGrant reports whether the grant already existed. The API answers a
+// second grant to a target with ALREADY_EXISTS; the command stays idempotent.
+func createGrant(ctx context.Context, c sdkclient.AdmiralClient, agent string, g *agentv1.AgentGrant) (bool, error) {
+	_, err := c.Agent().CreateAgentGrant(ctx, &agentv1.CreateAgentGrantRequest{Parent: agent, Grant: g})
+	if status.Code(err) == codes.AlreadyExists {
+		return true, nil
+	}
+
+	return false, err
 }
 
 var errNoGrant = errors.New("no grant to the target")
