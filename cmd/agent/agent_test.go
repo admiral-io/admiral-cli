@@ -245,3 +245,81 @@ func TestGrantTargetUsesTheTypedSyntax(t *testing.T) {
 	assert.Equal(t, "project:prj-7q2k9m4x8p1c", grantTarget(&agentv1.AgentGrant{Target: &agentv1.AgentGrant_ProjectId{ProjectId: "prj-7q2k9m4x8p1c"}}))
 	assert.Equal(t, "org", grantTarget(&agentv1.AgentGrant{Target: &agentv1.AgentGrant_Organization_{Organization: &agentv1.AgentGrant_Organization{}}}))
 }
+
+type grantClient struct {
+	agentv1.AgentAPIClient
+	pages   [][]*agentv1.AgentGrant
+	lists   []*agentv1.ListAgentGrantsRequest
+	deleted []string
+}
+
+func (m *grantClient) ListAgentGrants(_ context.Context, req *agentv1.ListAgentGrantsRequest, _ ...grpc.CallOption) (*agentv1.ListAgentGrantsResponse, error) {
+	m.lists = append(m.lists, req)
+
+	page := len(m.lists) - 1
+	if page >= len(m.pages) {
+		return &agentv1.ListAgentGrantsResponse{}, nil
+	}
+
+	resp := &agentv1.ListAgentGrantsResponse{Grants: m.pages[page]}
+	if page < len(m.pages)-1 {
+		resp.NextPageToken = "next"
+	}
+
+	return resp, nil
+}
+
+func (m *grantClient) DeleteAgentGrant(_ context.Context, req *agentv1.DeleteAgentGrantRequest, _ ...grpc.CallOption) (*agentv1.DeleteAgentGrantResponse, error) {
+	m.deleted = append(m.deleted, req.GetResourceName())
+	return &agentv1.DeleteAgentGrantResponse{}, nil
+}
+
+type grantFake struct {
+	sdkclient.AdmiralClient
+	grants *grantClient
+}
+
+func (f *grantFake) Agent() agentv1.AgentAPIClient { return f.grants }
+
+// Revoke names a target but a grant is deleted by id, so it lists the
+// agent's grants to that target, across pages, and deletes each.
+func TestRevokeDeletesTheGrantsToTheTarget(t *testing.T) {
+	grants := &grantClient{pages: [][]*agentv1.AgentGrant{
+		{{ResourceName: "agents/prod/grants/agg-1"}},
+		{{ResourceName: "agents/prod/grants/agg-2"}},
+	}}
+	target := &agentv1.AgentGrant{Target: &agentv1.AgentGrant_ProjectId{ProjectId: "prj-7q2k9m4x8p1c"}}
+
+	require.NoError(t, revokeGrant(context.Background(), &grantFake{grants: grants}, "agents/prod", target))
+
+	require.Len(t, grants.lists, 2)
+	assert.Equal(t, "agents/prod", grants.lists[0].GetParent())
+	assert.Equal(t, `project_id = "prj-7q2k9m4x8p1c"`, grants.lists[0].GetFilter())
+	assert.Equal(t, "next", grants.lists[1].GetPageToken())
+	assert.Equal(t, []string{"agents/prod/grants/agg-1", "agents/prod/grants/agg-2"}, grants.deleted)
+}
+
+func TestRevokeWithoutAGrantSaysSo(t *testing.T) {
+	grants := &grantClient{}
+	target := &agentv1.AgentGrant{Target: &agentv1.AgentGrant_Organization_{Organization: &agentv1.AgentGrant_Organization{}}}
+
+	err := revokeGrant(context.Background(), &grantFake{grants: grants}, "agents/prod", target)
+	require.ErrorIs(t, err, errNoGrant)
+	assert.Empty(t, grants.deleted)
+}
+
+func TestGrantFilterMatchesTheTargetKind(t *testing.T) {
+	testCases := []struct {
+		grant *agentv1.AgentGrant
+		want  string
+	}{
+		{&agentv1.AgentGrant{Target: &agentv1.AgentGrant_Organization_{Organization: &agentv1.AgentGrant_Organization{}}}, "organization:*"},
+		{&agentv1.AgentGrant{Target: &agentv1.AgentGrant_ProjectId{ProjectId: "prj-1"}}, `project_id = "prj-1"`},
+		{&agentv1.AgentGrant{Target: &agentv1.AgentGrant_EnvironmentId{EnvironmentId: "env-1"}}, `environment_id = "env-1"`},
+		{&agentv1.AgentGrant{Target: &agentv1.AgentGrant_GroupId{GroupId: "grp-1"}}, `group_id = "grp-1"`},
+	}
+
+	for _, tc := range testCases {
+		assert.Equal(t, tc.want, grantFilter(tc.grant))
+	}
+}
