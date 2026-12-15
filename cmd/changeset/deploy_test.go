@@ -15,14 +15,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/credentials"
+	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
+	registryv1 "go.admiral.io/sdk/proto/admiral/api/registry/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
@@ -44,6 +48,10 @@ type deployServer struct {
 	changesetv1.UnimplementedChangeSetAPIServer
 	runv1.UnimplementedRunAPIServer
 	environmentv1.UnimplementedEnvironmentAPIServer
+	registryv1.UnimplementedRegistryAPIServer
+
+	// live is the registry component id each live component runs.
+	live map[string]string
 
 	mu   sync.Mutex
 	reqs map[string][]proto.Message
@@ -105,6 +113,27 @@ func plannedRun() *runv1.Run {
 func (s *deployServer) GetEnvironment(_ context.Context, req *environmentv1.GetEnvironmentRequest) (*environmentv1.GetEnvironmentResponse, error) {
 	s.record("GetEnvironment", req)
 	return &environmentv1.GetEnvironmentResponse{Environment: &environmentv1.Environment{ResourceName: req.GetResourceName()}}, nil
+}
+
+func (s *deployServer) GetEnvironmentComponent(_ context.Context, req *environmentv1.GetEnvironmentComponentRequest) (*environmentv1.GetEnvironmentComponentResponse, error) {
+	s.record("GetEnvironmentComponent", req)
+
+	cmp, ok := s.live[names.Last(req.GetResourceName())]
+	if !ok {
+		return nil, status.Error(codes.NotFound, "no live component")
+	}
+
+	return &environmentv1.GetEnvironmentComponentResponse{Component: &environmentv1.EnvironmentComponent{
+		ResourceName: req.GetResourceName(), Version: &changesetv1.VersionRef{ComponentId: cmp},
+	}}, nil
+}
+
+func (s *deployServer) GetComponent(_ context.Context, req *registryv1.GetComponentRequest) (*registryv1.GetComponentResponse, error) {
+	s.record("GetComponent", req)
+
+	return &registryv1.GetComponentResponse{Component: &registryv1.Component{
+		Id: "cmp-" + names.Last(req.GetResourceName()), ResourceName: req.GetResourceName(),
+	}}, nil
 }
 
 func (s *deployServer) ListChangeSets(_ context.Context, req *changesetv1.ListChangeSetsRequest) (*changesetv1.ListChangeSetsResponse, error) {
@@ -183,6 +212,7 @@ func startDeployServer(t *testing.T) (*deployServer, string) {
 	changesetv1.RegisterChangeSetAPIServer(g, srv)
 	runv1.RegisterRunAPIServer(g, srv)
 	environmentv1.RegisterEnvironmentAPIServer(g, srv)
+	registryv1.RegisterRegistryAPIServer(g, srv)
 
 	go func() { _ = g.Serve(lis) }()
 
@@ -212,6 +242,25 @@ func runDeploy(t *testing.T, addr string, format output.Format, args ...string) 
 	require.NoError(t, cmd.ExecuteContext(ctx), "stderr: %s", errOut.String())
 
 	return out.String()
+}
+
+func deployErr(t *testing.T, addr string, args ...string) error {
+	t.Helper()
+	t.Setenv(credentials.EnvAPIKey, "admp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq1ZqpkG")
+	t.Setenv("ADMIRAL_NO_INPUT", "1")
+
+	opts := &client.Options{ServerAddr: addr, PlainText: true, ConfigDir: t.TempDir(), OutputFormat: output.FormatTable}
+	cmd := NewChangeSetCmd(opts).Cmd
+
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs(args)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	return cmd.ExecuteContext(ctx)
 }
 
 func writeFile(t *testing.T, name, data string) string {
@@ -309,6 +358,62 @@ func TestDeployAddsThePublishedChart(t *testing.T) {
 
 	diff := first[*runv1.GetRunPlanDiffRequest](t, srv, "GetRunPlanDiff")
 	assert.Equal(t, deployRunNm+"/planDiff", diff.GetResourceName())
+}
+
+func TestDeployAddsOverTheLiveComponent(t *testing.T) {
+	srv, addr := startDeployServer(t)
+	srv.live = map[string]string{"admiral-platform": "cmp-admiral-platform"}
+	values := writeFile(t, "values.yaml", "replicas: 2\n")
+
+	runDeploy(t, addr, output.FormatTable, "add", deployCS, "admiral-platform@"+deployDigest,
+		"--values", values, "--set-string", "image.tag=35bd16b")
+
+	live := first[*environmentv1.GetEnvironmentComponentRequest](t, srv, "GetEnvironmentComponent")
+	assert.Equal(t, "projects/admiral/environments/prod/components/admiral-platform", live.GetResourceName())
+
+	edits := srv.got(t, "EditChangeSet")
+	require.Len(t, edits, 1, "the version, the values and the tag are one revision")
+
+	edit := as[*changesetv1.EditChangeSetRequest](t, edits[0])
+	assert.Equal(t, int32(2), edit.GetIfRevision(), "a whole-tree replace is guarded by the revision add read")
+
+	es := edit.GetEdits()
+	require.Len(t, es, 3)
+
+	to := es[0].GetSetVersion()
+	assert.Equal(t, "admiral-platform", to.GetComponent())
+	assert.Equal(t, deployDigest, to.GetReference())
+
+	vals := es[1].GetReplaceValues()
+	assert.Equal(t, "admiral-platform", vals.GetComponent())
+	assert.JSONEq(t, `{"replicas":2}`, vals.GetTreeJson())
+
+	assert.Equal(t, []string{"image", "tag"}, keys(es[2].GetSetValue().GetPath().GetSegments()))
+}
+
+// Without --values a live component's values are cleared, as a first add
+// starts with none.
+func TestDeployAddsOverTheLiveComponentWithNoValues(t *testing.T) {
+	srv, addr := startDeployServer(t)
+	srv.live = map[string]string{"admiral-platform": "cmp-admiral-platform"}
+
+	runDeploy(t, addr, output.FormatTable, "add", deployCS, "admiral-platform:v2")
+
+	es := first[*changesetv1.EditChangeSetRequest](t, srv, "EditChangeSet").GetEdits()
+	require.Len(t, es, 2)
+	assert.Equal(t, "v2", es[0].GetSetVersion().GetReference())
+	assert.JSONEq(t, `{}`, es[1].GetReplaceValues().GetTreeJson())
+}
+
+// A version only moves within one registry component, so a name that runs
+// another one is refused rather than resolved against the wrong chart.
+func TestDeployRefusesANameThatRunsAnotherComponent(t *testing.T) {
+	srv, addr := startDeployServer(t)
+	srv.live = map[string]string{"api": "cmp-other-chart"}
+
+	err := deployErr(t, addr, "add", deployCS, "admiral-platform@"+deployDigest, "--name", "api")
+	require.ErrorContains(t, err, `"api" runs another registry component`)
+	assert.Empty(t, srv.got(t, "EditChangeSet"))
 }
 
 func TestDeploySetsTheVersionAndTheImageTag(t *testing.T) {
