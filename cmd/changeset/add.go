@@ -1,12 +1,15 @@
 package changeset
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
@@ -17,7 +20,10 @@ import (
 	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	"go.admiral.io/cli/internal/valuesfile"
+	sdkclient "go.admiral.io/sdk/client"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
+	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
+	registryv1 "go.admiral.io/sdk/proto/admiral/api/registry/v1"
 )
 
 func newAddCmd(opts *client.Options) *cobra.Command {
@@ -32,10 +38,16 @@ func newAddCmd(opts *client.Options) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "add <changeset> <component>:<tag>",
-		Short: "Add a component from the registry",
+		Short: "Add a component from the registry, or move a live one to a version",
 		Long: `Add a component from the registry, under a name unique in the environment.
 The name is the registry component's unless --name gives another, which a
 second copy of the same component needs.
+
+When the environment already runs a component under that name, add moves it
+to this version and replaces its values with the ones given here, so a
+script deploys the same way the first time and every time after. Without
+--values its values are cleared, as a first add starts with none. A name
+that runs another registry component is refused.
 
 The name is reserved until the changeset is discarded or the component is
 removed from it. A tag is resolved to its version now; only the version is
@@ -92,7 +104,42 @@ component and its values are one revision.`,
 				return err
 			}
 
-			return edits(cmd, opts, ref, ifRevision(cmd, ifRev), po, es...)
+			placed, err := placeEdits(name, src, tree, sets, setStrings)
+			if err != nil {
+				return err
+			}
+
+			if len(placed) > maxEdits {
+				return cmderr.Usage("%d edits in one command; the limit is %d", len(placed), maxEdits)
+			}
+
+			if err := po.check(cmd); err != nil {
+				return err
+			}
+
+			c, csName, err := dial(cmd, opts, ref)
+			if err != nil {
+				return err
+			}
+			defer c.Close() //nolint:errcheck
+
+			live, rev, err := runsComponent(cmd.Context(), c, csName, name, src)
+			if err != nil {
+				return err
+			}
+
+			guard := ifRevision(cmd, ifRev)
+
+			if live {
+				es = placed
+
+				// The API takes a whole-tree replace only against a revision.
+				if guard == nil {
+					guard = &rev
+				}
+			}
+
+			return send(cmd, opts, c, csName, guard, po, es...)
 		},
 	}
 
@@ -130,6 +177,69 @@ func addEdits(name string, src *changesetv1.RegistryRef, tree map[string]any, se
 	}
 
 	return append(es, values...), nil
+}
+
+// placeEdits is an add over a component the environment runs: the version,
+// then the whole values tree, then each --set, in one revision.
+func placeEdits(name string, src *changesetv1.RegistryRef, tree map[string]any, sets, setStrings []string) ([]*changesetv1.Edit, error) {
+	if tree == nil {
+		tree = map[string]any{}
+	}
+
+	js, err := valuesfile.EncodeJSON(tree)
+	if err != nil {
+		return nil, err
+	}
+
+	es := []*changesetv1.Edit{
+		{Edit: &changesetv1.Edit_SetVersion{SetVersion: &changesetv1.SetVersion{Component: name, Reference: src.GetReference()}}},
+		{Edit: &changesetv1.Edit_ReplaceValues{ReplaceValues: &changesetv1.ReplaceValues{Component: name, TreeJson: js}}},
+	}
+
+	values, err := setEdits(prefixed(name, sets), prefixed(name, setStrings))
+	if err != nil {
+		return nil, err
+	}
+
+	return append(es, values...), nil
+}
+
+// runsComponent reports whether the changeset's environment runs name, and
+// the changeset's latest revision. A
+// version moves only within one registry component, so a name that runs
+// another one is refused here rather than resolved against the wrong one.
+func runsComponent(ctx context.Context, c sdkclient.AdmiralClient, csName, name string, src *changesetv1.RegistryRef) (bool, int32, error) {
+	cs, err := c.ChangeSet().GetChangeSet(ctx, &changesetv1.GetChangeSetRequest{ResourceName: csName})
+	if err != nil {
+		return false, 0, err
+	}
+
+	rev := cs.GetLatestRevision().GetNumber()
+
+	env := names.EnvironmentOf(cs.GetChangeSet().GetResourceName())
+
+	got, err := c.Environment().GetEnvironmentComponent(ctx, &environmentv1.GetEnvironmentComponentRequest{
+		ResourceName: env + "/components/" + name,
+	})
+	if status.Code(err) == codes.NotFound {
+		return false, rev, nil
+	}
+
+	if err != nil {
+		return false, 0, err
+	}
+
+	reg, err := c.Registry().GetComponent(ctx, &registryv1.GetComponentRequest{ResourceName: src.GetResourceName()})
+	if err != nil {
+		return false, 0, err
+	}
+
+	if got.GetComponent().GetVersion().GetComponentId() != reg.GetComponent().GetId() {
+		return false, 0, cmderr.UsageHint("Give this copy its own name with --name.",
+			"%q runs another registry component in this environment, not %s", name, names.Last(src.GetResourceName()))
+	}
+
+	return true, rev, nil
 }
 
 // prefixed turns add's component-relative paths into set's
