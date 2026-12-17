@@ -93,6 +93,7 @@ func sweepArgs(files map[string]string) map[string][]string {
 		"changeset get":      {"changeset", "get", cs},
 		"changeset list":     {"changeset", "list", "x/x"},
 		"changeset plan":     {"changeset", "plan", cs, "--no-wait"},
+		"changeset reapply":  {"changeset", "reapply", cs, "x"},
 		"changeset rebase":   {"changeset", "rebase", cs},
 		"changeset remove":   {"changeset", "remove", cs, "x"},
 		"changeset revert":   {"changeset", "revert", cs},
