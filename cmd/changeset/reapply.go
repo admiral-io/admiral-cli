@@ -35,11 +35,11 @@ other changes in the same changeset.
 With no component named, every component the environment runs is
 reapplied. A reapplied component takes no other change in the same
 changeset.`,
-		Example: `  # Put back everything shop/prod runs
+		Example: `  # Reapply everything shop/prod runs
   admiral changeset create shop/prod --title "Reapply prod"
   admiral changeset reapply shop/prod --plan
 
-  # Put back one component
+  # Reapply one component
   admiral changeset reapply cs-7f2a1c9d0e3b users-db`,
 		Args: flags.RangeArgs(1, 1+maxEdits),
 		RunE: func(cmd *cobra.Command, args []string) error {
