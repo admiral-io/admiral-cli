@@ -19,6 +19,7 @@ import (
 	"go.admiral.io/cli/internal/credentials"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
+	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
@@ -87,6 +88,28 @@ func TestPlannedRunHints(t *testing.T) {
 
 	groups := planned(&environmentv1.ApprovalRule{Groups: []*environmentv1.ApprovalRule_GroupApproval{{GroupId: "grp-1", Approvals: 2}}})
 	assert.Contains(t, render(t, Print, groups), "It needs 2 approval(s)")
+}
+
+// A plan its changeset has moved past is not offered for applying.
+func TestAPlanItsChangesetMovedPastOffersNoApply(t *testing.T) {
+	testCases := []struct {
+		cs   *changesetv1.ChangeSet
+		want string
+	}{
+		{&changesetv1.ChangeSet{Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_NO_CHANGES}, "found nothing to change"},
+		{&changesetv1.ChangeSet{Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_DISCARDED}, "closed (discarded)"},
+		{&changesetv1.ChangeSet{Behind: true}, "changeset rebase " + csID + " --plan"},
+		{&changesetv1.ChangeSet{LatestRevisionId: "rev-newer"}, "changeset plan " + csID},
+	}
+	for _, tc := range testCases {
+		tc.cs.Id = csID
+		out := render(t, func(p *output.Printer, r *runv1.Run, _ string) error { return PrintFor(p, r, tc.cs) }, planned(nil))
+		assert.Contains(t, out, tc.want)
+		assert.NotContains(t, out, "changeset apply")
+	}
+
+	current := &changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRevisionId: "rev-q8tx5359s1nk"}
+	assert.Empty(t, NotApplicable(current, planned(nil)))
 }
 
 func TestApplyShowsWhatEachComponentChanged(t *testing.T) {

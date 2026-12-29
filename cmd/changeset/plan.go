@@ -178,7 +178,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, changeSets changeset
 		// Such a plan can close the changeset, which leaves nothing to apply.
 		got, err := changeSets.GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: cs.GetResourceName()})
 		if err == nil && got.GetChangeSet().GetStatus() == changesetv1.ChangeSet_CLOSED {
-			return runcmd.PrintClosed(p, r, cs.GetTitle())
+			return runcmd.PrintFor(p, r, got.GetChangeSet())
 		}
 	}
 

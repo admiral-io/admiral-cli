@@ -222,7 +222,7 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 	r := run.GetRun()
 	switch runcmd.StateOf(r) {
 	case runcmd.StatePlanned:
-		if stale(cs, r) {
+		if runcmd.Stale(cs, r) {
 			return nil, nil, cmderr.WithHint(fmt.Errorf("%s was edited after its latest plan (%s)", csID, r.GetId()),
 				"To plan it as it is now, run: admiral changeset plan "+csID)
 		}
@@ -237,12 +237,6 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 	default:
 		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetId(), runcmd.StateOf(r))
 	}
-}
-
-// stale is whether cs was edited after r planned it, so r's plan can no longer
-// be applied. The run does not say so until a newer one replaces it.
-func stale(cs *changesetv1.ChangeSet, r *runv1.Run) bool {
-	return r.GetRevisionId() != "" && cs.GetLatestRevisionId() != "" && r.GetRevisionId() != cs.GetLatestRevisionId()
 }
 
 // showPlan writes what is about to be approved or applied: which

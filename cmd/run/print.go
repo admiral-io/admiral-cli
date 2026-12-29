@@ -13,6 +13,7 @@ import (
 	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
+	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
@@ -111,19 +112,48 @@ func deferredSummary(c *agentv1.ComponentPlan) string {
 // Print writes a run's detail view, or the run itself under -o json|yaml.
 // title is its changeset's, "" when unknown.
 func Print(p *output.Printer, r *runv1.Run, title string) error {
-	return printRun(p, r, title, nil, false)
+	return printRun(p, r, title, nil, "")
 }
 
-// PrintClosed is Print for a run whose plan found nothing to change and closed
-// its changeset, so there is nothing to apply.
-func PrintClosed(p *output.Printer, r *runv1.Run, title string) error {
-	return printRun(p, r, title, nil, true)
+// PrintFor is Print for a run whose changeset was read, so it does not offer to
+// apply a plan the changeset has moved past.
+func PrintFor(p *output.Printer, r *runv1.Run, cs *changesetv1.ChangeSet) error {
+	return printRun(p, r, cs.GetTitle(), nil, NotApplicable(cs, r))
+}
+
+// NotApplicable says why r's plan can no longer be applied to cs and what to do
+// instead, or nothing when it can.
+func NotApplicable(cs *changesetv1.ChangeSet, r *runv1.Run) string {
+	switch {
+	case cs.GetStatus() == changesetv1.ChangeSet_CLOSED && cs.GetOutcome() == changesetv1.ChangeSet_NO_CHANGES:
+		return "It found nothing to change, so its changeset is closed."
+	case cs.GetStatus() == changesetv1.ChangeSet_CLOSED:
+		return "Its changeset is closed (" + output.FormatEnumKebab(cs.GetOutcome()) + "), so there is nothing to apply."
+	case cs.GetBehind():
+		return RebaseHint(cs.GetId())
+	case Stale(cs, r):
+		return "The changeset was edited after this plan. To plan it as it is now, run: admiral changeset plan " + cs.GetId()
+	}
+
+	return ""
+}
+
+// RebaseHint is how to go on with a changeset that is behind, which is neither
+// planned nor applied until it is rebased.
+func RebaseHint(changeSetID string) string {
+	return "Its environment moved. To rebase and plan it, run: admiral changeset rebase " + changeSetID + " --plan"
+}
+
+// Stale is whether cs was edited after r planned it, so r's plan can no longer
+// be applied. The run does not say so until a newer one replaces it.
+func Stale(cs *changesetv1.ChangeSet, r *runv1.Run) bool {
+	return r.GetRevisionId() != "" && cs.GetLatestRevisionId() != "" && r.GetRevisionId() != cs.GetLatestRevisionId()
 }
 
 // PrintWithDiff is Print with the plan's diff, which diff writes, after the
 // run and before the next steps, so the view does not point at 'run diff'.
 func PrintWithDiff(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writer)) error {
-	return printRun(p, r, title, diff, false)
+	return printRun(p, r, title, diff, "")
 }
 
 // ChangeSetLabel is a changeset's id with its title, when known.
@@ -135,7 +165,7 @@ func ChangeSetLabel(id, title string) string {
 	return fmt.Sprintf("%s %q", id, title)
 }
 
-func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writer), closed bool) error {
+func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writer), instead string) error {
 	d := output.NewDescribe()
 
 	diffShown := diff != nil
@@ -189,7 +219,7 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		d.Section("Apply", func(b *output.Block) { applySection(b, r) })
 	}
 
-	for _, h := range hints(r, diffShown, closed) {
+	for _, h := range hints(r, diffShown, instead) {
 		d.Hint(h)
 	}
 
@@ -236,8 +266,9 @@ func applySection(b *output.Block, r *runv1.Run) {
 	jobTable(b, apply.GetJobs())
 }
 
-// hints are what to do next, from where r stands.
-func hints(r *runv1.Run, diffShown, closed bool) []string {
+// hints are what to do next, from where r stands. instead replaces the steps of
+// a plan that can no longer be applied.
+func hints(r *runv1.Run, diffShown bool, instead string) []string {
 	var out []string
 
 	// The counts say how much changes; the diff says what.
@@ -249,8 +280,8 @@ func hints(r *runv1.Run, diffShown, closed bool) []string {
 
 	switch StateOf(r) {
 	case StatePlanned:
-		if closed {
-			return append(out, "It found nothing to change, so its changeset is closed.")
+		if instead != "" {
+			return append(out, instead)
 		}
 
 		return append(out, nextSteps(r)...)
@@ -349,7 +380,7 @@ func ChangesNothing(r *runv1.Run) bool {
 // can still be worth applying, and only the server knows, so it says when.
 func ApplyHint(r *runv1.Run, command string) string {
 	if ChangesNothing(r) {
-		return "It changes no resources. To record an edit or release a held environment with it, run: " + command
+		return "It changes no resources, but there can still be something to record. To apply it, run: " + command
 	}
 
 	return "To apply it, run: " + command

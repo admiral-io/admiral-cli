@@ -59,7 +59,11 @@ func TestDescribeSaysWhatToDoAfterAFailedApplyOrALaterEdit(t *testing.T) {
 	assert.Equal(t, []string{"To see why the last run failed, run: admiral run describe run-1", "To plan it again, run: admiral changeset plan " + csID}, failed)
 
 	edited := nextSteps(cs, &runv1.Run{Id: "run-1", RevisionId: "rev-1", Plan: planned}, csSections{})
-	assert.Equal(t, []string{"It was edited after its last plan. To plan it as it is now, run: admiral changeset plan " + csID}, edited)
+	assert.Equal(t, []string{"The changeset was edited after this plan. To plan it as it is now, run: admiral changeset plan " + csID}, edited)
+
+	cs.Behind = true
+	behind := nextSteps(cs, &runv1.Run{Id: "run-1", RevisionId: "rev-2", Plan: planned}, csSections{})
+	assert.Equal(t, []string{"Its environment moved. To rebase and plan it, run: admiral changeset rebase " + csID + " --plan"}, behind)
 }
 
 // A closed changeset reads as how it ended, with who ended it and why.

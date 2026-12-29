@@ -71,13 +71,23 @@ func (w waitOptions) finish(cmd *cobra.Command, opts *client.Options, c sdkclien
 	return Outcome(r)
 }
 
-// printTitled is Print with the title of the run's changeset read first.
+// printTitled is Print with the run's changeset read first. One that cannot be
+// read is shown by its id alone.
 func printTitled(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient, r *runv1.Run) error {
 	if p.Format != output.FormatTable && p.Format != output.FormatWide {
 		return Print(p, r, "")
 	}
 
-	return Print(p, r, ChangeSetTitles(cmd.Context(), c.ChangeSet(), r.GetChangeSetId())[r.GetChangeSetId()])
+	if r.GetChangeSetId() == "" {
+		return Print(p, r, "")
+	}
+
+	got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(r.GetChangeSetId())})
+	if err != nil {
+		return Print(p, r, "")
+	}
+
+	return PrintFor(p, r, got.GetChangeSet())
 }
 
 // ChangeSetTitles reads each distinct changeset for its title. One that
