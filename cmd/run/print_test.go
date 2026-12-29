@@ -77,7 +77,7 @@ func TestPlannedRunHints(t *testing.T) {
 	assert.NotContains(t, out, "admiral run apply")
 
 	withDiff := func(p *output.Printer, r *runv1.Run, title string) error {
-		return PrintWithDiff(p, r, title, func(w io.Writer) { output.Writef(w, "\n+ podinfo: the diff\n") })
+		return PrintWithDiff(p, r, &changesetv1.ChangeSet{Title: title}, func(w io.Writer) { output.Writef(w, "\n+ podinfo: the diff\n") })
 	}
 	out = render(t, withDiff, planned(&environmentv1.ApprovalRule{RequiredApprovals: 1}))
 	assert.NotContains(t, out, "run diff", "the diff is shown")

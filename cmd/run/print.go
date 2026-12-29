@@ -150,10 +150,10 @@ func Stale(cs *changesetv1.ChangeSet, r *runv1.Run) bool {
 	return r.GetRevisionId() != "" && cs.GetLatestRevisionId() != "" && r.GetRevisionId() != cs.GetLatestRevisionId()
 }
 
-// PrintWithDiff is Print with the plan's diff, which diff writes, after the
+// PrintWithDiff is PrintFor with the plan's diff, which diff writes, after the
 // run and before the next steps, so the view does not point at 'run diff'.
-func PrintWithDiff(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writer)) error {
-	return printRun(p, r, title, diff, "")
+func PrintWithDiff(p *output.Printer, r *runv1.Run, cs *changesetv1.ChangeSet, diff func(w io.Writer)) error {
+	return printRun(p, r, cs.GetTitle(), diff, NotApplicable(cs, r))
 }
 
 // ChangeSetLabel is a changeset's id with its title, when known.

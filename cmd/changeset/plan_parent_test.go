@@ -22,7 +22,7 @@ type createRunClient struct {
 
 func (m *createRunClient) CreateRun(_ context.Context, req *runv1.CreateRunRequest, _ ...grpc.CallOption) (*runv1.CreateRunResponse, error) {
 	m.got = req
-	return &runv1.CreateRunResponse{Run: &runv1.Run{Id: "run-000000000001", Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}}}, nil
+	return &runv1.CreateRunResponse{Run: &runv1.Run{Id: "run-000000000001", RevisionId: req.GetRun().GetRevisionId(), Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}}}, nil
 }
 
 // A plan is started in the changeset's own environment, never under an
@@ -43,6 +43,46 @@ func TestPlanRunsInTheChangeSetsEnvironment(t *testing.T) {
 	err := planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, nil, runs, &changesetv1.ChangeSet{Id: csID}, rev, planOptions{noWait: true})
 	require.EqualError(t, err, "the server returned no environment for "+csID)
 	require.Nil(t, runs.got)
+}
+
+func (m *createRunClient) GetRunPlanDiff(context.Context, *runv1.GetRunPlanDiffRequest, ...grpc.CallOption) (*runv1.GetRunPlanDiffResponse, error) {
+	return &runv1.GetRunPlanDiffResponse{}, nil
+}
+
+type movedChangeSets struct {
+	changesetv1.ChangeSetAPIClient
+	now *changesetv1.ChangeSet
+}
+
+func (m movedChangeSets) GetChangeSet(context.Context, *changesetv1.GetChangeSetRequest, ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
+	return &changesetv1.GetChangeSetResponse{ChangeSet: m.now}, nil
+}
+
+// A changeset can be edited, or its environment can move, while its plan runs.
+// The plan is still shown, but it can no longer be applied.
+func TestAPlanItsChangesetMovedPastOffersNoApply(t *testing.T) {
+	for name, tc := range map[string]struct {
+		now  *changesetv1.ChangeSet
+		want string
+	}{
+		"edited": {&changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRevisionId: "rev-000000000002"}, "admiral changeset plan " + csID},
+		"behind": {&changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, Behind: true}, "admiral changeset rebase " + csID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+
+			cmd := &cobra.Command{}
+			cmd.SetContext(context.Background())
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+
+			cs := &changesetv1.ChangeSet{Id: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
+			require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatTable}, movedChangeSets{now: tc.now}, &createRunClient{}, cs,
+				&changesetv1.Revision{Id: "rev-000000000001", Number: 1}, planOptions{noWait: true}))
+			require.Contains(t, out.String(), tc.want)
+			require.NotContains(t, out.String(), "changeset apply")
+		})
+	}
 }
 
 type closedChangeSets struct {

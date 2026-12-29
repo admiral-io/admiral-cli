@@ -174,14 +174,6 @@ func planRevision(cmd *cobra.Command, opts *client.Options, changeSets changeset
 	progress.End()
 	// Under -o json|yaml the run is the whole answer; 'run diff' has the rest.
 	withDiff := runcmd.StateOf(r) == runcmd.StatePlanned && opts.OutputFormat.IsTable()
-	if withDiff && runcmd.ChangesNothing(r) {
-		// Such a plan can close the changeset, which leaves nothing to apply.
-		got, err := changeSets.GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: cs.GetResourceName()})
-		if err == nil && got.GetChangeSet().GetStatus() == changesetv1.ChangeSet_CLOSED {
-			return runcmd.PrintFor(p, r, got.GetChangeSet())
-		}
-	}
-
 	if !withDiff {
 		if err := runcmd.Print(p, r, cs.GetTitle()); err != nil {
 			return err
@@ -190,12 +182,22 @@ func planRevision(cmd *cobra.Command, opts *client.Options, changeSets changeset
 		return runcmd.Outcome(r)
 	}
 
+	// While it planned, the changeset may have closed, been edited or fallen behind.
+	now := &changesetv1.ChangeSet{Title: cs.GetTitle()}
+	if got, err := changeSets.GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: cs.GetResourceName()}); err == nil {
+		now = got.GetChangeSet()
+	}
+
+	if now.GetStatus() == changesetv1.ChangeSet_CLOSED {
+		return runcmd.PrintFor(p, r, now)
+	}
+
 	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: runName(r) + "/planDiff"})
 	if err != nil {
 		return err
 	}
 
-	if err := runcmd.PrintWithDiff(p, r, cs.GetTitle(), func(w io.Writer) {
+	if err := runcmd.PrintWithDiff(p, r, now, func(w io.Writer) {
 		writePlan(w, diff.GetDiff(), r, po.full)
 	}); err != nil {
 		return err
