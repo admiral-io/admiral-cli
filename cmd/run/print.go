@@ -185,80 +185,90 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		d.Table("Approvals", []string{"By", "Reason", "Age"}, rows)
 	}
 
-	if apply := r.GetApply(); apply != nil {
-		d.Section("Apply", func(b *output.Block) {
-			b.Field("Applied by", output.FormatActorWithID(apply.GetAppliedBy()))
-
-			if apply.Generation != nil {
-				b.Field("Generation", strconv.FormatInt(apply.GetGeneration(), 10))
-			}
-
-			if apply.GetStatusReason() != "" {
-				b.Field("Message", apply.GetStatusReason())
-			}
-
-			if len(apply.GetComponents()) > 0 {
-				planned := map[string]*agentv1.ComponentPlan{}
-				for _, c := range r.GetPlan().GetComponents() {
-					planned[c.GetComponent()] = c
-				}
-
-				// What the apply planned itself replaces the deferral it was
-				// reviewed as.
-				for _, c := range apply.GetPlannedComponents() {
-					planned[c.GetComponent()] = c
-				}
-
-				rows := make([][]string, 0, len(apply.GetComponents()))
-				for _, c := range apply.GetComponents() {
-					changes := ""
-					if pc := planned[c.GetComponent()]; pc != nil && c.GetStatus() == runv1.ComponentApply_SUCCEEDED {
-						changes = changeSummary([]*agentv1.ComponentPlan{pc})
-					}
-
-					rows = append(rows, []string{c.GetComponent(), componentStatus(c), changes, cmp.Or(c.GetStatusReason(), c.GetHealth().GetStatusReason())})
-				}
-
-				b.Table([]string{"Component", "Status", "Changes", "Message"}, rows)
-			}
-
-			jobTable(b, apply.GetJobs())
-		})
+	if r.GetApply() != nil {
+		d.Section("Apply", func(b *output.Block) { applySection(b, r) })
 	}
+
+	for _, h := range hints(r, diffShown, closed) {
+		d.Hint(h)
+	}
+
+	return p.PrintStatus(r, d)
+}
+
+func applySection(b *output.Block, r *runv1.Run) {
+	apply := r.GetApply()
+	b.Field("Applied by", output.FormatActorWithID(apply.GetAppliedBy()))
+
+	if apply.Generation != nil {
+		b.Field("Generation", strconv.FormatInt(apply.GetGeneration(), 10))
+	}
+
+	if apply.GetStatusReason() != "" {
+		b.Field("Message", apply.GetStatusReason())
+	}
+
+	if len(apply.GetComponents()) > 0 {
+		planned := map[string]*agentv1.ComponentPlan{}
+		for _, c := range r.GetPlan().GetComponents() {
+			planned[c.GetComponent()] = c
+		}
+
+		// What the apply planned itself replaces the deferral it was
+		// reviewed as.
+		for _, c := range apply.GetPlannedComponents() {
+			planned[c.GetComponent()] = c
+		}
+
+		rows := make([][]string, 0, len(apply.GetComponents()))
+		for _, c := range apply.GetComponents() {
+			changes := ""
+			if pc := planned[c.GetComponent()]; pc != nil && c.GetStatus() == runv1.ComponentApply_SUCCEEDED {
+				changes = changeSummary([]*agentv1.ComponentPlan{pc})
+			}
+
+			rows = append(rows, []string{c.GetComponent(), componentStatus(c), changes, cmp.Or(c.GetStatusReason(), c.GetHealth().GetStatusReason())})
+		}
+
+		b.Table([]string{"Component", "Status", "Changes", "Message"}, rows)
+	}
+
+	jobTable(b, apply.GetJobs())
+}
+
+// hints are what to do next, from where r stands.
+func hints(r *runv1.Run, diffShown, closed bool) []string {
+	var out []string
 
 	// The counts say how much changes; the diff says what.
-	if !diffShown && changeSummary(r.GetPlan().GetComponents()) != "" {
-		d.Hint("To see the changes, run: admiral run diff " + r.GetId())
+	if !diffShown && !ChangesNothing(r) {
+		out = append(out, "To see the changes, run: admiral run diff "+r.GetId())
 	}
+
+	logs := "To see the agent's output, run: admiral run logs " + r.GetId()
 
 	switch StateOf(r) {
 	case StatePlanned:
 		if closed {
-			d.Hint("It found nothing to change, so its changeset is closed.")
-			break
+			return append(out, "It found nothing to change, so its changeset is closed.")
 		}
 
-		for _, h := range nextSteps(r) {
-			d.Hint(h)
-		}
+		return append(out, nextSteps(r)...)
 	case StatePlanFailed:
-		d.Hint("To see why the plan failed, run: admiral run diff " + r.GetId())
-		d.Hint("To see the agent's output, run: admiral run logs " + r.GetId())
+		return append(out, "To see why the plan failed, run: admiral run diff "+r.GetId(), logs)
 	case StateApplyFailed, StateApplyCanceled:
-		d.Hint("To see the agent's output, run: admiral run logs " + r.GetId())
+		return append(out, logs)
 	case StateApplyUnknown:
-		d.Hint("Its apply never reported, so what it changed is unknown.")
-
+		out = append(out, "Its apply never reported, so what it changed is unknown.")
 		if h := UnknownHint(r.GetChangeSetId(), r.GetId()); h != "" {
-			d.Hint(h)
+			out = append(out, h)
 		}
 	case StateUnhealthy:
-		d.Hint("It applied everything and nothing is held, but a component did not become healthy.")
-		d.Hint(UnhealthyHint(r))
+		return append(out, "It applied everything and nothing is held, but a component did not become healthy.", UnhealthyHint(r))
 	case StateUnknown, StateQueued, StatePlanning, StatePlanCanceled, StateReplaced, StateApplyQueued, StateApplying, StateApplied:
 	}
 
-	return p.PrintStatus(r, d)
+	return out
 }
 
 // planTable is one row per component of a plan. Its status and message show
