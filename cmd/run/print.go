@@ -377,7 +377,7 @@ func ChangesNothing(r *runv1.Run) bool {
 }
 
 // ApplyHint offers command to apply r's plan. A plan that changes no resource
-// can still be worth applying, and only the server knows, so it says when.
+// can still be worth applying, and only the server knows.
 func ApplyHint(r *runv1.Run, command string) string {
 	if ChangesNothing(r) {
 		return "It changes no resources, but there can still be something to record. To apply it, run: " + command
