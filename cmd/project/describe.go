@@ -129,7 +129,7 @@ func environmentRows(envs []*environmentv1.Environment, comps []*environmentv1.E
 	applying := map[string]bool{}
 
 	for _, r := range runs {
-		if runcmd.StateOf(r) == runcmd.StateApplying {
+		if runcmd.Applying(r) {
 			applying[names.EnvironmentOf(r.GetResourceName())] = true
 		}
 	}

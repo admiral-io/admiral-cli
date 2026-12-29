@@ -273,9 +273,11 @@ func nextSteps(cs *changesetv1.ChangeSet, latest *runv1.Run, sec csSections) []s
 	case latest == nil && cs.LatestRunId == "":
 		hints = append(hints, "To plan it, run: admiral changeset plan "+cs.GetId())
 	case latest == nil:
+	case runcmd.StateOf(latest) == runcmd.StatePlanned && stale(cs, latest):
+		hints = append(hints, "It was edited after its last plan. To plan it as it is now, run: admiral changeset plan "+cs.GetId())
 	case runcmd.StateOf(latest) == runcmd.StatePlanned:
-		hints = append(hints, "To apply it, run: admiral changeset apply "+cs.GetId())
-	case runcmd.StateOf(latest) == runcmd.StatePlanFailed:
+		hints = append(hints, runcmd.ApplyHint(latest, "admiral changeset apply "+cs.GetId()))
+	case runcmd.Failed(latest):
 		hints = append(hints, "To see why the last run failed, run: admiral run describe "+latest.GetId(),
 			"To plan it again, run: admiral changeset plan "+cs.GetId())
 	}

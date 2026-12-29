@@ -222,8 +222,8 @@ func Outcome(r *runv1.Run) error {
 	return nil
 }
 
-// stopped is an apply that failed or was canceled. One that landed part of a
-// changeset names the ways out of the hold it leaves.
+// stopped is an apply that failed or was canceled. One that got to a component
+// of a changeset names the ways out of the hold it leaves.
 func stopped(r *runv1.Run) error {
 	verb := "failed"
 	if StateOf(r) == StateApplyCanceled {
@@ -231,12 +231,12 @@ func stopped(r *runv1.Run) error {
 	}
 
 	reason := because(r.GetApply().GetStatusReason())
-	if !landed(r) {
+	if !reached(r) {
 		return fmt.Errorf("run %s's apply %s%s", r.GetId(), verb, reason)
 	}
 
 	e := &cmderr.Error{
-		Err:  fmt.Errorf("run %s's apply %s partway%s%s", r.GetId(), verb, held(r), reason),
+		Err:  fmt.Errorf("run %s's apply %s%s%s", r.GetId(), verb, held(r), reason),
 		Code: cmderr.ExitError,
 	}
 	if r.GetChangeSetId() != "" {
@@ -279,10 +279,11 @@ func UnhealthyHint(r *runv1.Run) string {
 }
 
 // UnknownHint is how to get out of an apply whose outcome is unknown: plan
-// first, which diffs against what is really there, then finish or undo it.
+// first, which diffs against what is really there, then finish or undo it. A
+// run with no changeset holds nothing, so there is nothing to get out of.
 func UnknownHint(changeSetID, runID string) string {
 	if changeSetID == "" {
-		return acceptHint(runID)
+		return ""
 	}
 
 	return "To see what landed and finish it, run: admiral changeset plan " + changeSetID + ", then apply it\n" +

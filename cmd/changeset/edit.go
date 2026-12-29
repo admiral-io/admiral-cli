@@ -135,7 +135,7 @@ func send(cmd *cobra.Command, opts *client.Options, c sdkclient.AdmiralClient, c
 	output.Confirmed(p.Err(), "changeset", csID, "revision "+strconv.Itoa(int(resp.Revision.GetNumber())))
 
 	if po.plan {
-		return planRevision(cmd, opts, c.Run(), resp.ChangeSet, resp.Revision, po)
+		return planRevision(cmd, opts, c.ChangeSet(), c.Run(), resp.ChangeSet, resp.Revision, po)
 	}
 
 	return p.PrintOne(resp.Revision, revisionName(csID, resp.Revision), revisionTable.Render(p, resp.Revision))

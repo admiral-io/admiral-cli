@@ -57,6 +57,14 @@ func TestLatestPlanRefusesWhatIsNotWaitingOnAPlan(t *testing.T) {
 	}
 }
 
+// An edit after the plan makes the plan stale before a newer run replaces it.
+func TestLatestPlanRefusesAPlanFromBeforeTheLastEdit(t *testing.T) {
+	_, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID, LatestRevisionId: "rev-2"},
+		&runv1.Run{Id: runID, RevisionId: "rev-1", Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}})
+	require.EqualError(t, err, csID+" was edited after its latest plan ("+runID+")")
+	require.Contains(t, cmderr.Hint(err), "admiral changeset plan "+csID)
+}
+
 // A closed changeset has nothing left to apply, and says how it ended.
 func TestLatestPlanRefusesAClosedChangeset(t *testing.T) {
 	closed := func(o changesetv1.ChangeSet_Outcome) error {

@@ -1,6 +1,8 @@
 package run
 
 import (
+	"slices"
+
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
@@ -95,16 +97,29 @@ func waitReason(r *runv1.Run) agentv1.WaitReason {
 	return r.GetPlan().GetWaitReason()
 }
 
-// landed is whether r's apply is known to have changed something before it
-// stopped, which holds the environment of a changeset.
-func landed(r *runv1.Run) bool {
-	for _, c := range r.GetApply().GetComponents() {
-		if c.GetStatus() == runv1.ComponentApply_SUCCEEDED {
-			return true
-		}
-	}
+// Applying is whether r's apply is on its way, waiting for its agent included.
+func Applying(r *runv1.Run) bool {
+	s := StateOf(r)
+	return s == StateApplyQueued || s == StateApplying
+}
 
-	return false
+// Failed is whether r's plan or apply ended without doing what it was for.
+func Failed(r *runv1.Run) bool {
+	switch StateOf(r) {
+	case StatePlanFailed, StatePlanCanceled, StateApplyFailed, StateApplyCanceled, StateApplyUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// reached is whether r's apply got to a component before it stopped, which
+// holds the environment of a changeset. One that failed counts: it may be
+// half written.
+func reached(r *runv1.Run) bool {
+	return slices.ContainsFunc(r.GetApply().GetComponents(), func(c *runv1.ComponentApply) bool {
+		return c.GetStatus() != runv1.ComponentApply_NOT_APPLIED && c.GetStatus() != runv1.ComponentApply_QUEUED
+	})
 }
 
 // unhealthy names the components of r's apply that did not become healthy.

@@ -51,6 +51,17 @@ func TestDescribeShowsTheChangeAndTheFailedRun(t *testing.T) {
 	assert.NotContains(t, out, "To apply it")
 }
 
+func TestDescribeSaysWhatToDoAfterAFailedApplyOrALaterEdit(t *testing.T) {
+	cs := &changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRunId: "run-1", LatestRevisionId: "rev-2"}
+	planned := &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}
+
+	failed := nextSteps(cs, &runv1.Run{Id: "run-1", RevisionId: "rev-2", Plan: planned, Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_FAILED}}, csSections{})
+	assert.Equal(t, []string{"To see why the last run failed, run: admiral run describe run-1", "To plan it again, run: admiral changeset plan " + csID}, failed)
+
+	edited := nextSteps(cs, &runv1.Run{Id: "run-1", RevisionId: "rev-1", Plan: planned}, csSections{})
+	assert.Equal(t, []string{"It was edited after its last plan. To plan it as it is now, run: admiral changeset plan " + csID}, edited)
+}
+
 // A closed changeset reads as how it ended, with who ended it and why.
 func TestDescribeSaysHowAChangesetEnded(t *testing.T) {
 	cs := &changesetv1.ChangeSet{

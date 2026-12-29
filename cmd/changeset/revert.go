@@ -88,7 +88,7 @@ The changeset is named by its ID.`,
 				return err
 			}
 
-			return planRevision(cmd, opts, c.Run(), got.GetChangeSet(), got.GetLatestRevision(), po)
+			return planRevision(cmd, opts, c.ChangeSet(), c.Run(), got.GetChangeSet(), got.GetLatestRevision(), po)
 		},
 	}
 

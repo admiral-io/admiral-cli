@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"go.admiral.io/cli/internal/cmderr"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
@@ -58,18 +59,26 @@ func TestEveryStateSaysWhetherItIsOverAndWhetherItFailed(t *testing.T) {
 	}
 }
 
-// An apply that landed nothing holds nothing, and a run with no changeset
-// never holds its environment.
+// A component that failed may be half written, so an apply that got to any
+// component of a changeset holds the environment. A run with no changeset never
+// does, and has nothing to accept.
 func TestAFailedApplyClaimsAHoldOnlyWhenItLeavesOne(t *testing.T) {
-	failed := &runv1.ComponentApply{Component: "api", Status: runv1.ComponentApply_FAILED}
-	done := &runv1.ComponentApply{Component: "db", Status: runv1.ComponentApply_SUCCEEDED}
+	one := func(s runv1.ComponentApply_Status) *runv1.ComponentApply {
+		return &runv1.ComponentApply{Component: "api", Status: s}
+	}
 
-	require.ErrorContains(t, Outcome(applyIs(runv1.ApplyPhase_FAILED, done, failed)), "partway; the environment is held")
-	assert.NotContains(t, Outcome(applyIs(runv1.ApplyPhase_FAILED, failed)).Error(), "held")
+	held := Outcome(applyIs(runv1.ApplyPhase_FAILED, one(runv1.ComponentApply_FAILED)))
+	require.ErrorContains(t, held, "the environment is held")
+	assert.Contains(t, cmderr.Hint(held), "admiral changeset revert "+csID)
 
-	alone := applyIs(runv1.ApplyPhase_FAILED, done, failed)
-	alone.ChangeSetId = ""
-	assert.NotContains(t, Outcome(alone).Error(), "held")
+	assert.NotContains(t, Outcome(applyIs(runv1.ApplyPhase_FAILED, one(runv1.ComponentApply_NOT_APPLIED))).Error(), "held")
+
+	for _, s := range []runv1.ApplyPhase_Status{runv1.ApplyPhase_FAILED, runv1.ApplyPhase_UNKNOWN} {
+		alone := applyIs(s, one(runv1.ComponentApply_FAILED))
+		alone.ChangeSetId = ""
+		assert.NotContains(t, Outcome(alone).Error(), "held")
+		assert.Empty(t, cmderr.Hint(Outcome(alone)))
+	}
 }
 
 func TestAPlanSaysWhatFailedAndWhatDrifted(t *testing.T) {

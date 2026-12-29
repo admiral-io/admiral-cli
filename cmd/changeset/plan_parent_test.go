@@ -1,6 +1,7 @@
 package changeset
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -33,13 +34,40 @@ func TestPlanRunsInTheChangeSetsEnvironment(t *testing.T) {
 
 	runs := &createRunClient{}
 	cs := &changesetv1.ChangeSet{Id: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
-	require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, runs, cs, rev, planOptions{noWait: true}))
+	require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, nil, runs, cs, rev, planOptions{noWait: true}))
 	require.Equal(t, "projects/shop/environments/prod", runs.got.GetParent())
 	require.Equal(t, csID, runs.got.GetRun().GetChangeSetId())
 	require.Equal(t, "rev-000000000001", runs.got.GetRun().GetRevisionId())
 
 	runs = &createRunClient{}
-	err := planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, runs, &changesetv1.ChangeSet{Id: csID}, rev, planOptions{noWait: true})
+	err := planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, nil, runs, &changesetv1.ChangeSet{Id: csID}, rev, planOptions{noWait: true})
 	require.EqualError(t, err, "the server returned no environment for "+csID)
 	require.Nil(t, runs.got)
+}
+
+type closedChangeSets struct {
+	changesetv1.ChangeSetAPIClient
+}
+
+func (closedChangeSets) GetChangeSet(context.Context, *changesetv1.GetChangeSetRequest, ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
+	return &changesetv1.GetChangeSetResponse{ChangeSet: &changesetv1.ChangeSet{
+		Id: csID, Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_NO_CHANGES,
+	}}, nil
+}
+
+// A plan that found nothing can close its changeset, and then there is nothing
+// to apply.
+func TestAPlanThatClosedItsChangesetOffersNoApply(t *testing.T) {
+	var out bytes.Buffer
+
+	cmd := &cobra.Command{}
+	cmd.SetContext(context.Background())
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+
+	cs := &changesetv1.ChangeSet{Id: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
+	require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatTable}, closedChangeSets{}, &createRunClient{}, cs,
+		&changesetv1.Revision{Id: "rev-000000000001", Number: 1}, planOptions{noWait: true}))
+	require.Contains(t, out.String(), "It found nothing to change, so its changeset is closed.")
+	require.NotContains(t, out.String(), "changeset apply")
 }

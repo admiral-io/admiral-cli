@@ -511,10 +511,10 @@ func lastApplyLine(l *environmentv1.LastApply, r *runv1.Run) string {
 	return line
 }
 
-// applying is the run applying now, if any.
+// applying is the run applying now, or waiting for its agent to, if any.
 func applying(runs []*runv1.Run) *runv1.Run {
 	for _, r := range runs {
-		if runcmd.StateOf(r) == runcmd.StateApplying {
+		if runcmd.Applying(r) {
 			return r
 		}
 	}

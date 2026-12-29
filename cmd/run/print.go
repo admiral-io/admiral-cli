@@ -111,13 +111,19 @@ func deferredSummary(c *agentv1.ComponentPlan) string {
 // Print writes a run's detail view, or the run itself under -o json|yaml.
 // title is its changeset's, "" when unknown.
 func Print(p *output.Printer, r *runv1.Run, title string) error {
-	return printRun(p, r, title, nil)
+	return printRun(p, r, title, nil, false)
+}
+
+// PrintClosed is Print for a run whose plan found nothing to change and closed
+// its changeset, so there is nothing to apply.
+func PrintClosed(p *output.Printer, r *runv1.Run, title string) error {
+	return printRun(p, r, title, nil, true)
 }
 
 // PrintWithDiff is Print with the plan's diff, which diff writes, after the
 // run and before the next steps, so the view does not point at 'run diff'.
 func PrintWithDiff(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writer)) error {
-	return printRun(p, r, title, diff)
+	return printRun(p, r, title, diff, false)
 }
 
 // ChangeSetLabel is a changeset's id with its title, when known.
@@ -129,7 +135,7 @@ func ChangeSetLabel(id, title string) string {
 	return fmt.Sprintf("%s %q", id, title)
 }
 
-func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writer)) error {
+func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writer), closed bool) error {
 	d := output.NewDescribe()
 
 	diffShown := diff != nil
@@ -227,6 +233,11 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 
 	switch StateOf(r) {
 	case StatePlanned:
+		if closed {
+			d.Hint("It found nothing to change, so its changeset is closed.")
+			break
+		}
+
 		for _, h := range nextSteps(r) {
 			d.Hint(h)
 		}
@@ -237,7 +248,10 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		d.Hint("To see the agent's output, run: admiral run logs " + r.GetId())
 	case StateApplyUnknown:
 		d.Hint("Its apply never reported, so what it changed is unknown.")
-		d.Hint(UnknownHint(r.GetChangeSetId(), r.GetId()))
+
+		if h := UnknownHint(r.GetChangeSetId(), r.GetId()); h != "" {
+			d.Hint(h)
+		}
 	case StateUnhealthy:
 		d.Hint("It applied everything and nothing is held, but a component did not become healthy.")
 		d.Hint(UnhealthyHint(r))
@@ -313,7 +327,22 @@ func nextSteps(r *runv1.Run) []string {
 			"It needs %d approval(s) from someone other than the changeset's author: %s approve %s", n, verb, target))
 	}
 
-	return append(steps, fmt.Sprintf("To apply it, run: %s apply %s", verb, target))
+	return append(steps, ApplyHint(r, verb+" apply "+target))
+}
+
+// ChangesNothing is whether r's plan would change no resource.
+func ChangesNothing(r *runv1.Run) bool {
+	return changeSummary(r.GetPlan().GetComponents()) == ""
+}
+
+// ApplyHint offers command to apply r's plan. A plan that changes no resource
+// can still be worth applying, and only the server knows, so it says when.
+func ApplyHint(r *runv1.Run, command string) string {
+	if ChangesNothing(r) {
+		return "It changes no resources. To record an edit or release a held environment with it, run: " + command
+	}
+
+	return "To apply it, run: " + command
 }
 
 // requiredApprovals is the most approvals the rule asks of anyone: its own

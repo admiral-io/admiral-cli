@@ -106,7 +106,7 @@ are in. The plan is shown first and the command asks before applying;
 fallen behind and the environment's lock are checked either way.
 
 The command waits for the apply to end unless --no-wait, and exits 1 when
-it failed or applied partway.`,
+it failed, was canceled, or left a component unhealthy.`,
 		Example: `  admiral changeset apply shop/dev
 
   # From a script
@@ -222,6 +222,11 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 	r := run.GetRun()
 	switch runcmd.StateOf(r) {
 	case runcmd.StatePlanned:
+		if stale(cs, r) {
+			return nil, nil, cmderr.WithHint(fmt.Errorf("%s was edited after its latest plan (%s)", csID, r.GetId()),
+				"To plan it as it is now, run: admiral changeset plan "+csID)
+		}
+
 		return cs, r, nil
 	case runcmd.StateQueued, runcmd.StatePlanning:
 		return nil, nil, cmderr.WithHint(fmt.Errorf("%s is still planning (%s)", csID, r.GetId()),
@@ -232,6 +237,12 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 	default:
 		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetId(), runcmd.StateOf(r))
 	}
+}
+
+// stale is whether cs was edited after r planned it, so r's plan can no longer
+// be applied. The run does not say so until a newer one replaces it.
+func stale(cs *changesetv1.ChangeSet, r *runv1.Run) bool {
+	return r.GetRevisionId() != "" && cs.GetLatestRevisionId() != "" && r.GetRevisionId() != cs.GetLatestRevisionId()
 }
 
 // showPlan writes what is about to be approved or applied: which
