@@ -90,7 +90,7 @@ func TestChangeSetIsCheckedBeforeTheNetwork(t *testing.T) {
 		requireUsage(t, err, `invalid changeset "`+bad+`"`)
 		require.Contains(t, cmderr.Hint(err), "project/environment")
 
-		_, err = run(t, "discard", bad, "--yes")
+		_, err = run(t, "discard", bad, "--reason", "why", "--yes")
 		requireUsage(t, err, `invalid changeset "`+bad+`"`)
 	}
 
@@ -152,7 +152,7 @@ func TestList_NamesAnEnvironmentByItsPath(t *testing.T) {
 	require.Contains(t, cmderr.Hint(err), "changeset list shop/prod")
 
 	_, err = run(t, "list", "shop/prod", "--status", "merged")
-	requireUsage(t, err, "must be one of open, applied, closed")
+	requireUsage(t, err, "must be one of open, closed, applied")
 
 	_, err = run(t, "list", "--env", "shop/prod")
 	require.ErrorContains(t, err, "unknown flag: --env")
@@ -169,37 +169,45 @@ func TestList_NamesAnEnvironmentByItsPath(t *testing.T) {
 }
 
 func TestRevertNamesAChangesetByID(t *testing.T) {
-	_, err := run(t, "revert", "shop/prod")
+	_, err := run(t, "revert", "shop/prod", "--reason", "why")
 	requireUsage(t, err, `invalid changeset "shop/prod": expected cs-xxxxxxxxxxxx`)
 
 	for _, bad := range []string{"web/" + csID, "projects/web/" + csID, "projects/web/changesets/" + csID} {
-		_, err = run(t, "revert", bad)
+		_, err = run(t, "revert", bad, "--reason", "why")
 		requireUsage(t, err, fmt.Sprintf("invalid changeset %q: expected cs-xxxxxxxxxxxx", bad))
 	}
 
-	_, err = run(t, "revert", csID, "--no-wait")
+	_, err = run(t, "revert", csID, "--reason", "why", "--no-wait")
 	requireUsage(t, err, "--no-wait, --wait-timeout and --full need --plan")
 
 	for _, args := range [][]string{
-		{"revert", csID},
-		{"revert", "projects/shop/environments/prod/changesets/" + csID},
-		{"revert", csID, "--title", "Back out the bump", "--plan"},
-		{"revert", csID, "--component", "api", "--component", "db"},
+		{"revert", csID, "--reason", "why"},
+		{"revert", "projects/shop/environments/prod/changesets/" + csID, "--reason", "why"},
+		{"revert", csID, "--reason", "why", "--title", "Back out the bump", "--plan"},
+		{"revert", csID, "--reason", "why", "--component", "api", "--component", "db"},
 	} {
 		_, err = run(t, args...)
 		requireAccepted(t, err, args...)
 	}
 }
 
+// The server records why, so neither command starts without a reason.
+func TestDiscardAndRevertNeedAReason(t *testing.T) {
+	for _, args := range [][]string{{"discard", csID, "--yes"}, {"revert", csID}} {
+		_, err := run(t, args...)
+		require.ErrorContains(t, err, `required flag(s) "reason" not set`)
+	}
+}
+
 // discard is the moderate confirmation tier: a piped run needs --yes,
 // and says so before any sign-in.
 func TestDiscardWithoutYesFailsBeforeNetwork(t *testing.T) {
-	_, err := run(t, "discard", csID)
+	_, err := run(t, "discard", csID, "--reason", "why")
 	require.EqualError(t, err, "--yes required when not running interactively")
 	require.Equal(t, cmderr.ExitUsage, cmderr.Code(err))
 
 	for _, yes := range []string{"--yes", "-y"} {
-		_, err = run(t, "discard", csID, yes)
+		_, err = run(t, "discard", csID, "--reason", "why", yes)
 		requireAccepted(t, err, "discard", csID, yes)
 	}
 }
@@ -521,7 +529,7 @@ func TestWriteDiff(t *testing.T) {
 				},
 				Violations: []*changesetv1.Violation{{Component: "api", Path: &changesetv1.ValuePath{Display: "replicas"}, Message: "must be <= 2"}},
 			},
-			{Component: "old-cache", Action: changesetv1.EntryAction_DESTROY},
+			{Component: "old-cache", Action: changesetv1.EntryAction_DELETE},
 		},
 	})
 	out := b.String()
@@ -531,7 +539,7 @@ func TestWriteDiff(t *testing.T) {
 	assert.Contains(t, out, "replicas: <absent> -> 3", "absent and null are different")
 	assert.Contains(t, out, `resources: {"cpu":"1"} -> null`)
 	assert.Contains(t, out, "! replicas: must be <= 2")
-	assert.Contains(t, out, "- old-cache (destroy)")
+	assert.Contains(t, out, "- old-cache (delete)")
 }
 
 func TestDiffShowsNestedValuesAtTheirOwnPath(t *testing.T) {

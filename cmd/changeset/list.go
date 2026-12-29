@@ -101,18 +101,23 @@ or every changeset you can see.`,
 		},
 	}
 
-	flags.Enum(cmd, &status, "status", "", "only changesets in this status", "open", "applied", "closed", "reverted")
+	flags.Enum(cmd, &status, "status", "", "only changesets in this status; closed is every one that ended", "open", "closed", "applied", "accepted", "reverted", "discarded", "no-changes")
 	flags.Paging(cmd, &paging)
 
 	return cmd
 }
 
 // statusFilter is the AIP-160 filter for a --status word: open is
-// status = OPEN.
+// status = OPEN, and a word for how one ended is its outcome.
 func statusFilter(status string) string {
 	if status == "" {
 		return ""
 	}
 
-	return filter.Enum("status", strings.ToUpper(status))
+	field := "outcome"
+	if status == "open" || status == "closed" {
+		field = "status"
+	}
+
+	return filter.Enum(field, strings.ToUpper(strings.ReplaceAll(status, "-", "_")))
 }

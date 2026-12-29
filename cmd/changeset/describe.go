@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	runcmd "go.admiral.io/cli/cmd/run"
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
@@ -138,19 +139,20 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 	d.Field("ID", cs.GetId())
 	d.Field("Environment", sec.where)
 	d.Field("Description", cs.Description)
-	d.Field("Status", output.FormatEnum(cs.Status))
+	d.Field("Status", statusWord(cs))
 	d.Field("Revision", cs.LatestRevisionId)
 
 	if cs.Behind {
 		d.Field("Behind", "the environment changed since this revision was made; rebase it: admiral changeset rebase "+cs.GetId())
 	}
 
-	if cs.OriginalId != "" {
-		d.Field("Reverts", cs.OriginalId)
-	}
+	if cs.GetStatus() == changesetv1.ChangeSet_CLOSED {
+		d.Field("Closed", output.FormatDescribeTime(cs.GetClosedAt()))
+		d.Field("Closed By", output.FormatActorWithID(cs.GetClosedBy()))
 
-	if cs.RevertId != "" {
-		d.Field("Reverted by", cs.RevertId)
+		if cs.GetStatusReason() != "" {
+			d.Field("Reason", cs.GetStatusReason())
+		}
 	}
 
 	var latest *runv1.Run
@@ -160,7 +162,7 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 
 	switch {
 	case latest != nil:
-		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", latest.GetId(), output.FormatEnum(latest.Status), output.FormatAge(latest.CreatedAt)))
+		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", latest.GetId(), runcmd.StateOf(latest), output.FormatAge(latest.CreatedAt)))
 	case sec.runsErr != nil && cs.LatestRunId != "":
 		d.Field("Last Run", cs.LatestRunId)
 	default:
@@ -195,7 +197,7 @@ func describeChangeSet(cs *changesetv1.ChangeSet, sec csSections) *output.Descri
 	} else if len(sec.runs) > 0 {
 		rows := make([][]string, 0, len(sec.runs))
 		for _, r := range sec.runs {
-			rows = append(rows, []string{r.GetId(), output.FormatEnum(r.Status), output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
+			rows = append(rows, []string{r.GetId(), string(runcmd.StateOf(r)), output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
 		}
 
 		d.Table("Runs", []string{"ID", "Status", "Created By", "Age"}, rows)
@@ -271,9 +273,9 @@ func nextSteps(cs *changesetv1.ChangeSet, latest *runv1.Run, sec csSections) []s
 	case latest == nil && cs.LatestRunId == "":
 		hints = append(hints, "To plan it, run: admiral changeset plan "+cs.GetId())
 	case latest == nil:
-	case latest.Status == runv1.Run_PLANNED:
+	case runcmd.StateOf(latest) == runcmd.StatePlanned:
 		hints = append(hints, "To apply it, run: admiral changeset apply "+cs.GetId())
-	case latest.Status == runv1.Run_FAILED:
+	case runcmd.StateOf(latest) == runcmd.StatePlanFailed:
 		hints = append(hints, "To see why the last run failed, run: admiral run describe "+latest.GetId(),
 			"To plan it again, run: admiral changeset plan "+cs.GetId())
 	}

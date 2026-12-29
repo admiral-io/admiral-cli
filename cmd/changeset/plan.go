@@ -39,7 +39,7 @@ component it touches into one artifact that 'admiral changeset get
 
 The command prints the run's ID, waits until the plan is done and prints
 the run and its diff, resource by resource. It exits 1 if the run fails or
-is superseded, 124 if --wait-timeout elapses; the run continues on the
+is replaced by a newer one, 124 if --wait-timeout elapses; the run continues on the
 server either way. Approve and apply the plan with 'admiral changeset
 approve' and 'admiral changeset apply'.`,
 		Example: `  admiral changeset plan cs-7f2a1c9d0e3b
@@ -150,7 +150,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 		Parent: env,
 		Run: &runv1.Run{
 			ChangeSetId: cs.GetId(),
-			Source:      &runv1.Run_RevisionId{RevisionId: rev.GetId()},
+			RevisionId:  rev.GetId(),
 		},
 	})
 	if err != nil {
@@ -173,7 +173,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 
 	progress.End()
 	// Under -o json|yaml the run is the whole answer; 'run diff' has the rest.
-	withDiff := r.GetStatus() == runv1.Run_PLANNED && opts.OutputFormat.IsTable()
+	withDiff := runcmd.StateOf(r) == runcmd.StatePlanned && opts.OutputFormat.IsTable()
 	if !withDiff {
 		if err := runcmd.Print(p, r, cs.GetTitle()); err != nil {
 			return err

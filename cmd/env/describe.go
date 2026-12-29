@@ -328,7 +328,7 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 		d.Field("Last Run", unavailable)
 	case len(runs) > 0:
 		r := runs[0]
-		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", r.GetId(), output.FormatEnum(r.Status), output.FormatAge(r.CreatedAt)))
+		d.Field("Last Run", fmt.Sprintf("%s %s %s ago", r.GetId(), string(runcmd.StateOf(r)), output.FormatAge(r.CreatedAt)))
 	default:
 		d.Field("Last Run", "")
 	}
@@ -380,7 +380,7 @@ func describeEnv(e *environmentv1.Environment, sec envSections) *output.Describe
 	} else {
 		rows := make([][]string, 0, len(runs))
 		for _, r := range runs {
-			rows = append(rows, []string{r.GetId(), output.FormatEnum(r.Status), r.ChangeSetId, sec.runTitles[r.ChangeSetId],
+			rows = append(rows, []string{r.GetId(), string(runcmd.StateOf(r)), r.ChangeSetId, sec.runTitles[r.ChangeSetId],
 				output.FormatActor(r.CreatedBy), output.FormatAge(r.CreatedAt)})
 		}
 
@@ -514,7 +514,7 @@ func lastApplyLine(l *environmentv1.LastApply, r *runv1.Run) string {
 // applying is the run applying now, if any.
 func applying(runs []*runv1.Run) *runv1.Run {
 	for _, r := range runs {
-		if r.Status == runv1.Run_APPLYING {
+		if runcmd.StateOf(r) == runcmd.StateApplying {
 			return r
 		}
 	}

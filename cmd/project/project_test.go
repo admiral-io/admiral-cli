@@ -117,7 +117,7 @@ func TestEnvironmentRowsSayWhatRunsWhere(t *testing.T) {
 		{ResourceName: "projects/shop/environments/dev/components/podinfo", Name: "podinfo", Version: &changesetv1.VersionRef{Requested: "6.8.0", Digest: "sha256:3902c9ddbe75aaaa"}},
 		{ResourceName: "projects/shop/environments/prod/components/podinfo", Name: "podinfo", Version: &changesetv1.VersionRef{VersionId: "ver-x", Digest: "sha256:d0659ccea357aaaa"}},
 	}
-	runs := []*runv1.Run{{ResourceName: "projects/shop/environments/dev/runs/run-000000000001", Status: runv1.Run_APPLYING}}
+	runs := []*runv1.Run{{ResourceName: "projects/shop/environments/dev/runs/run-000000000001", Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_RUNNING}}}
 
 	rows := environmentRows(envs, comps, nil, map[string][]string{"ver-x": {"6.7.1"}}, runs)
 	require.Equal(t, [][]string{

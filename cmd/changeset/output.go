@@ -14,7 +14,7 @@ import (
 var changeSetTable = output.Table[*changesetv1.ChangeSet]{
 	{Header: "ID", Cell: func(c *changesetv1.ChangeSet) string { return c.GetId() }},
 	{Header: "TITLE", Truncate: 40, Cell: func(c *changesetv1.ChangeSet) string { return c.Title }},
-	{Header: "STATUS", Cell: func(c *changesetv1.ChangeSet) string { return output.FormatEnumKebab(c.Status) }},
+	{Header: "STATUS", Cell: func(c *changesetv1.ChangeSet) string { return statusWord(c) }},
 	{Header: "REVISION", Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(c.LatestRevisionId) }},
 	{Header: "AGE", Cell: func(c *changesetv1.ChangeSet) string { return output.FormatAge(c.CreatedAt) }},
 	{Header: "ENVIRONMENT", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(names.EnvPath(c.GetResourceName())) }},
@@ -22,6 +22,16 @@ var changeSetTable = output.Table[*changesetv1.ChangeSet]{
 	{Header: "BEHIND", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return strconv.FormatBool(c.Behind) }},
 	{Header: "LATEST-RUN", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.OrEmpty(c.LatestRunId) }},
 	{Header: "UPDATED", Wide: true, Cell: func(c *changesetv1.ChangeSet) string { return output.FormatAge(c.UpdatedAt) }},
+}
+
+// statusWord is a changeset's status in one word: how a closed one ended, or
+// open. It is the word --status takes.
+func statusWord(c *changesetv1.ChangeSet) string {
+	if c.GetOutcome() != changesetv1.ChangeSet_OUTCOME_UNSPECIFIED {
+		return output.FormatEnumKebab(c.GetOutcome())
+	}
+
+	return output.FormatEnumKebab(c.GetStatus())
 }
 
 // revisionTable is what every edit answers with.

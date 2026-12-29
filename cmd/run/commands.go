@@ -224,8 +224,8 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 		Use:   "describe <run>",
 		Short: "Show everything about a run: its plan, approvals and apply",
 		Long: `Show everything about a run. With --wait, poll until it settles: planned and
-waiting for people, or ended. Exits 1 when it failed, applied partway or was
-superseded.`,
+waiting for people, or ended. Exits 1 when it failed, was canceled or was
+replaced by a newer run.`,
 		Args: flags.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := runID(args[0])

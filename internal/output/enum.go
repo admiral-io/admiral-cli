@@ -9,8 +9,8 @@ import (
 )
 
 // TrimEnumPrefix returns the enum value's name. Values are unprefixed, as
-// Run_NO_CHANGES is "NO_CHANGES"; only the zero value carries its type's
-// prefix, which is stripped: Run_STATUS_UNSPECIFIED is "UNSPECIFIED".
+// ChangeSet_NO_CHANGES is "NO_CHANGES"; only the zero value carries its type's
+// prefix, which is stripped: ChangeSet_STATUS_UNSPECIFIED is "UNSPECIFIED".
 //
 // An unknown number renders as the number, which keeps it readable instead
 // of erasing it.
@@ -31,7 +31,7 @@ func TrimEnumPrefix(e protoreflect.Enum) string {
 }
 
 // FormatEnum renders an enum value as a single CamelCase token, the form
-// used for statuses and health: Run_NO_CHANGES becomes "NoChanges".
+// used for statuses and health: ChangeSet_NO_CHANGES becomes "NoChanges".
 // The zero (UNSPECIFIED) value renders as None.
 func FormatEnum(e protoreflect.Enum) string {
 	if e.Number() == 0 {

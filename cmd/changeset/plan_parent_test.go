@@ -21,7 +21,7 @@ type createRunClient struct {
 
 func (m *createRunClient) CreateRun(_ context.Context, req *runv1.CreateRunRequest, _ ...grpc.CallOption) (*runv1.CreateRunResponse, error) {
 	m.got = req
-	return &runv1.CreateRunResponse{Run: &runv1.Run{Id: "run-000000000001", Status: runv1.Run_PLANNED}}, nil
+	return &runv1.CreateRunResponse{Run: &runv1.Run{Id: "run-000000000001", Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}}}, nil
 }
 
 // A plan is started in the changeset's own environment, never under an

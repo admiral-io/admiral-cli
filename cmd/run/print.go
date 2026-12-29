@@ -1,11 +1,14 @@
 package run
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
@@ -143,8 +146,12 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 	d.Field("Created by", output.FormatActorWithID(r.GetCreatedBy()))
 	d.Field("Created", output.FormatDescribeTime(r.GetCreatedAt()))
 
-	if r.GetFinishedAt() != nil {
-		d.Field("Finished", output.FormatDescribeTime(r.GetFinishedAt()))
+	if at := finishedAt(r); at != nil {
+		d.Field("Finished", output.FormatDescribeTime(at))
+	}
+
+	if id := r.GetReplacedByRunId(); id != "" {
+		d.Field("Replaced by", id)
 	}
 
 	if plan := r.GetPlan(); plan != nil {
@@ -156,12 +163,7 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 			}
 
 			if len(plan.GetComponents()) > 0 {
-				rows := make([][]string, 0, len(plan.GetComponents()))
-				for _, c := range plan.GetComponents() {
-					rows = append(rows, []string{c.GetComponent(), changeSummary([]*agentv1.ComponentPlan{c})})
-				}
-
-				b.Table([]string{"Component", "Changes"}, rows)
+				b.Table(planTable(plan.GetComponents()))
 			}
 
 			jobTable(b, plan.GetJobs())
@@ -189,11 +191,6 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 				b.Field("Message", apply.GetStatusReason())
 			}
 
-			if apply.GetAcceptedBy() != nil {
-				b.Field("Accepted by", output.FormatActorWithID(apply.GetAcceptedBy()))
-				b.Field("Accepted reason", apply.GetAcceptedReason())
-			}
-
 			if len(apply.GetComponents()) > 0 {
 				planned := map[string]*agentv1.ComponentPlan{}
 				for _, c := range r.GetPlan().GetComponents() {
@@ -213,7 +210,7 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 						changes = changeSummary([]*agentv1.ComponentPlan{pc})
 					}
 
-					rows = append(rows, []string{c.GetComponent(), output.FormatEnumKebab(c.GetStatus()), changes, c.GetStatusReason()})
+					rows = append(rows, []string{c.GetComponent(), componentStatus(c), changes, cmp.Or(c.GetStatusReason(), c.GetHealth().GetStatusReason())})
 				}
 
 				b.Table([]string{"Component", "Status", "Changes", "Message"}, rows)
@@ -228,26 +225,78 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 		d.Hint("To see the changes, run: admiral run diff " + r.GetId())
 	}
 
-	switch r.GetStatus() {
-	case runv1.Run_PLANNED:
+	switch StateOf(r) {
+	case StatePlanned:
 		for _, h := range nextSteps(r) {
 			d.Hint(h)
 		}
-	case runv1.Run_FAILED:
-		if r.GetApply() == nil {
-			d.Hint("To see why the plan failed, run: admiral run diff " + r.GetId())
-		}
-
+	case StatePlanFailed:
+		d.Hint("To see why the plan failed, run: admiral run diff " + r.GetId())
 		d.Hint("To see the agent's output, run: admiral run logs " + r.GetId())
-	case runv1.Run_UNKNOWN:
+	case StateApplyFailed, StateApplyCanceled:
+		d.Hint("To see the agent's output, run: admiral run logs " + r.GetId())
+	case StateApplyUnknown:
 		d.Hint("Its apply never reported, so what it changed is unknown.")
 		d.Hint(UnknownHint(r.GetChangeSetId(), r.GetId()))
-	case runv1.Run_UNHEALTHY:
-		d.Hint("It wrote everything and nothing is held, but a component did not become healthy.")
+	case StateUnhealthy:
+		d.Hint("It applied everything and nothing is held, but a component did not become healthy.")
 		d.Hint(UnhealthyHint(r))
+	case StateUnknown, StateQueued, StatePlanning, StatePlanCanceled, StateReplaced, StateApplyQueued, StateApplying, StateApplied:
 	}
 
 	return p.PrintStatus(r, d)
+}
+
+// planTable is one row per component of a plan. Its status and message show
+// only when a component could not be planned, or was changed by hand.
+func planTable(cs []*agentv1.ComponentPlan) ([]string, [][]string) {
+	notes := false
+	rows := make([][]string, 0, len(cs))
+
+	for _, c := range cs {
+		note := ""
+
+		switch {
+		case c.GetStatus() == agentv1.ComponentPlan_FAILED:
+			note = "failed" + because(c.GetStatusReason())
+		case c.GetDrifted():
+			note = "changed outside Admiral"
+		}
+
+		notes = notes || note != ""
+		rows = append(rows, []string{c.GetComponent(), changeSummary([]*agentv1.ComponentPlan{c}), note})
+	}
+
+	if notes {
+		return []string{"Component", "Changes", "Message"}, rows
+	}
+
+	for i := range rows {
+		rows[i] = rows[i][:2]
+	}
+
+	return []string{"Component", "Changes"}, rows
+}
+
+// componentStatus is how one component's apply went, naming the health of
+// one that applied and did not become healthy.
+func componentStatus(c *runv1.ComponentApply) string {
+	s := output.FormatEnumKebab(c.GetStatus())
+	if c.GetHealth().GetStatus() == environmentv1.EnvironmentComponent_Health_UNHEALTHY {
+		s += " (unhealthy)"
+	}
+
+	return s
+}
+
+// finishedAt is when the run last stopped: its apply's end, or its plan's
+// when it was never applied.
+func finishedAt(r *runv1.Run) *timestamppb.Timestamp {
+	if r.GetApply() != nil {
+		return r.GetApply().GetFinishedAt()
+	}
+
+	return r.GetPlan().GetFinishedAt()
 }
 
 // nextSteps says how to act on a planned run: through its changeset when it

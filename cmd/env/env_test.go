@@ -259,7 +259,7 @@ func TestDescribeEnv(t *testing.T) {
 			{ResourceName: "projects/shop/environments/prod/components/db", Name: "db", Version: &changesetv1.VersionRef{VersionId: "ver-db", Digest: "sha256:ffffeeeeddddcccc"}},
 		},
 		tags:         map[string][]string{"ver-web": {"6.8.0"}},
-		runs:         []*runv1.Run{{Id: "run-applyingnow1", ChangeSetId: "cs-5555bbbb6666", Status: runv1.Run_APPLYING}},
+		runs:         []*runv1.Run{{Id: "run-applyingnow1", ChangeSetId: "cs-5555bbbb6666", Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_RUNNING}}},
 		runTitles:    map[string]string{"cs-5555bbbb6666": "admiral-site 9d114fd"},
 		moreRuns:     true,
 		holdRun:      &runv1.Run{Id: "run-held00000001"},
@@ -275,7 +275,7 @@ func TestDescribeEnv(t *testing.T) {
 	require.Regexp(t, `Hold:\s+held by cs-7q2k9m4x8p1c \(run-held00000001\) since 3h ago`, out)
 	require.Regexp(t, `Last Apply:\s+cs-1111aaaa2222 rev-333344445555 60m ago by Ada Lovelace \(usr-s0jg9fam3x0x\)`, out)
 	require.Regexp(t, `Applying:\s+run-applyingnow1 \(cs-5555bbbb6666\)`, out)
-	require.Regexp(t, `run-applyingnow1\s+Applying\s+cs-5555bbbb6666\s+admiral-site 9d114fd`, out, "a recent run names its changeset's title")
+	require.Regexp(t, `run-applyingnow1\s+applying\s+cs-5555bbbb6666\s+admiral-site 9d114fd`, out, "a recent run names its changeset's title")
 	require.Regexp(t, `prod-cluster\s+asg-111111111111\s+shop-prod\s+<none>\s+true`, out)
 	require.Regexp(t, `Required Approvals:\s+2`, out)
 	require.Regexp(t, `api\s+<none>\s+v1.2.0 \(sha256:abcdef012345\)\s+120m ago`, out)

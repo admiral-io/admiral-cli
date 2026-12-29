@@ -7,6 +7,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	runcmd "go.admiral.io/cli/cmd/run"
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/cmderr"
 	"go.admiral.io/cli/internal/complete"
@@ -92,7 +93,7 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 			} else {
 				runRows := make([][]string, 0, len(runs.GetRuns()))
 				for _, r := range runs.GetRuns() {
-					runRows = append(runRows, []string{r.GetId(), names.Segment(r.GetResourceName(), "environments"), output.FormatEnum(r.GetStatus()),
+					runRows = append(runRows, []string{r.GetId(), names.Segment(r.GetResourceName(), "environments"), string(runcmd.StateOf(r)),
 						output.OrEmpty(r.GetChangeSetId()), output.FormatAge(r.GetCreatedAt())})
 				}
 
@@ -128,7 +129,7 @@ func environmentRows(envs []*environmentv1.Environment, comps []*environmentv1.E
 	applying := map[string]bool{}
 
 	for _, r := range runs {
-		if r.GetStatus() == runv1.Run_APPLYING {
+		if runcmd.StateOf(r) == runcmd.StateApplying {
 			applying[names.EnvironmentOf(r.GetResourceName())] = true
 		}
 	}

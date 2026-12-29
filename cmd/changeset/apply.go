@@ -196,6 +196,14 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 	}
 
 	cs := resp.GetChangeSet()
+	if cs.GetStatus() == changesetv1.ChangeSet_CLOSED {
+		if cs.GetOutcome() == changesetv1.ChangeSet_NO_CHANGES {
+			return nil, nil, fmt.Errorf("%s is closed: its plan found nothing to change", csID)
+		}
+
+		return nil, nil, fmt.Errorf("%s is closed (%s)", csID, output.FormatEnumKebab(cs.GetOutcome()))
+	}
+
 	if cs.GetBehind() {
 		return nil, nil, cmderr.WithHint(fmt.Errorf("%s is behind: its environment moved since it was planned", csID),
 			"Rebase it, then plan it again: 'admiral changeset rebase "+csID+" --plan'.")
@@ -212,20 +220,17 @@ func latestPlan(ctx context.Context, c sdkclient.AdmiralClient, csName string) (
 	}
 
 	r := run.GetRun()
-	switch r.GetStatus() {
-	case runv1.Run_PLANNED:
+	switch runcmd.StateOf(r) {
+	case runcmd.StatePlanned:
 		return cs, r, nil
-	case runv1.Run_NO_CHANGES:
-		return nil, nil, fmt.Errorf("%s's latest plan (%s) found nothing to change", csID, r.GetId())
-	case runv1.Run_RENDERING, runv1.Run_QUEUED, runv1.Run_PLANNING:
+	case runcmd.StateQueued, runcmd.StatePlanning:
 		return nil, nil, cmderr.WithHint(fmt.Errorf("%s is still planning (%s)", csID, r.GetId()),
 			"Wait for it: 'admiral run describe "+r.GetId()+" --wait'.")
-	case runv1.Run_FAILED:
+	case runcmd.StatePlanFailed:
 		return nil, nil, cmderr.WithHint(fmt.Errorf("%s's latest plan failed: %s", csID, r.GetPlan().GetStatusReason()),
 			"Fix the changeset and plan again: 'admiral changeset plan "+csID+"'.")
 	default:
-		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetId(),
-			output.FormatEnumKebab(r.GetStatus()))
+		return nil, nil, fmt.Errorf("%s's latest run %s is %s, not waiting on a plan", csID, r.GetId(), runcmd.StateOf(r))
 	}
 }
 

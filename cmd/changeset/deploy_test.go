@@ -105,8 +105,8 @@ func deployChangeSet() *changesetv1.ChangeSet {
 
 func plannedRun() *runv1.Run {
 	return &runv1.Run{
-		Id: deployRun, ResourceName: deployRunNm, ChangeSetId: deployCS, Status: runv1.Run_PLANNED,
-		Plan: &runv1.PlanPhase{PlanDigest: deployDigest},
+		Id: deployRun, ResourceName: deployRunNm, ChangeSetId: deployCS,
+		Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: deployDigest},
 	}
 }
 
@@ -196,7 +196,7 @@ func (s *deployServer) ApplyRun(_ context.Context, req *runv1.ApplyRunRequest) (
 	s.record("ApplyRun", req)
 
 	r := plannedRun()
-	r.Status = runv1.Run_APPLIED
+	r.Apply = &runv1.ApplyPhase{Status: runv1.ApplyPhase_SUCCEEDED}
 
 	return &runv1.ApplyRunResponse{Run: r}, nil
 }
@@ -307,7 +307,7 @@ func TestDeployDiscardsByUIDOrName(t *testing.T) {
 	for _, ref := range []string{deployCS, deployCSName} {
 		srv, addr := startDeployServer(t)
 
-		runDeploy(t, addr, output.FormatTable, "discard", ref, "--yes")
+		runDeploy(t, addr, output.FormatTable, "discard", ref, "--reason", "stale", "--yes")
 
 		reqs := srv.got(t, "DiscardChangeSet")
 		require.Len(t, reqs, 1, ref)
@@ -317,7 +317,9 @@ func TestDeployDiscardsByUIDOrName(t *testing.T) {
 			want = "projects/-/environments/-/changesets/" + deployCS
 		}
 
-		assert.Equal(t, want, as[*changesetv1.DiscardChangeSetRequest](t, reqs[0]).GetResourceName(), ref)
+		got := as[*changesetv1.DiscardChangeSetRequest](t, reqs[0])
+		assert.Equal(t, want, got.GetResourceName(), ref)
+		assert.Equal(t, "stale", got.GetReason())
 	}
 }
 

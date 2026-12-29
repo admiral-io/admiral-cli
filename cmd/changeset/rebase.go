@@ -35,9 +35,10 @@ A changeset falls behind whenever its environment moves, for example when
 another changeset applies, and it cannot apply until it is rebased. The
 rebase cuts one new revision.
 
-A setting both this changeset and the environment changed is a conflict,
+A value or a setting, such as the namespace, that both this changeset and
+the environment changed is a conflict,
 and each one needs a resolution: --keep-changeset keeps this changeset's
-side, --keep-environment the environment's. Name a value as component.path,
+side, --keep-environment the environment's. Name it as component.path,
 as --set does, or a bare component for its version, or for a component the
 environment no longer has. Without every resolution the rebase lists the
 conflicts and the flags that settle them. Resolving any conflict dismisses
@@ -172,14 +173,14 @@ func conflictPath(c *changesetv1.Conflict) []string {
 	return keys
 }
 
-// matches is whether k names c: a path names a value conflict, a bare
+// matches is whether k names c: a path names a value or a setting, a bare
 // component its version or removal.
 func (k keep) matches(c *changesetv1.Conflict) bool {
 	if k.component != c.GetComponent() {
 		return false
 	}
 
-	if c.GetKind() == changesetv1.Conflict_VALUE {
+	if c.GetKind() == changesetv1.Conflict_VALUE || c.GetKind() == changesetv1.Conflict_SETTINGS {
 		return len(k.path) > 0 && slices.Equal(k.path, conflictPath(c))
 	}
 
@@ -241,6 +242,9 @@ func conflictList(csID string, conflicts []*changesetv1.Conflict) string {
 		switch c.GetKind() {
 		case changesetv1.Conflict_VALUE:
 			fmt.Fprintf(&b, "\n  %s: changeset %s, environment %s", target, orAbsent(c.GetChangeSetValueJson()), orAbsent(c.GetEnvironmentValueJson()))
+			fmt.Fprintf(&b, "\n    --keep-changeset %s  or  --keep-environment %s", target, target)
+		case changesetv1.Conflict_SETTINGS:
+			fmt.Fprintf(&b, "\n  %s (setting): changeset %s, environment %s", target, orAbsent(c.GetChangeSetValueJson()), orAbsent(c.GetEnvironmentValueJson()))
 			fmt.Fprintf(&b, "\n    --keep-changeset %s  or  --keep-environment %s", target, target)
 		case changesetv1.Conflict_VERSION:
 			fmt.Fprintf(&b, "\n  %s version: changeset %s, environment %s", target,
