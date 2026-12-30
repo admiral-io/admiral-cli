@@ -3,6 +3,7 @@ package changeset
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -17,7 +18,8 @@ import (
 
 type createRunClient struct {
 	runv1.RunAPIClient
-	got *runv1.CreateRunRequest
+	got      *runv1.CreateRunRequest
+	diffRead bool
 }
 
 func (m *createRunClient) CreateRun(_ context.Context, req *runv1.CreateRunRequest, _ ...grpc.CallOption) (*runv1.CreateRunResponse, error) {
@@ -46,15 +48,21 @@ func TestPlanRunsInTheChangeSetsEnvironment(t *testing.T) {
 }
 
 func (m *createRunClient) GetRunPlanDiff(context.Context, *runv1.GetRunPlanDiffRequest, ...grpc.CallOption) (*runv1.GetRunPlanDiffResponse, error) {
+	m.diffRead = true
 	return &runv1.GetRunPlanDiffResponse{}, nil
 }
 
 type movedChangeSets struct {
 	changesetv1.ChangeSetAPIClient
 	now *changesetv1.ChangeSet
+	err error
 }
 
 func (m movedChangeSets) GetChangeSet(context.Context, *changesetv1.GetChangeSetRequest, ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+
 	return &changesetv1.GetChangeSetResponse{ChangeSet: m.now}, nil
 }
 
@@ -65,8 +73,9 @@ func TestAPlanItsChangesetMovedPastOffersNoApply(t *testing.T) {
 		now  *changesetv1.ChangeSet
 		want string
 	}{
-		"edited": {&changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRevisionId: "rev-000000000002"}, "admiral changeset plan " + csID},
-		"behind": {&changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, Behind: true}, "admiral changeset rebase " + csID},
+		"edited":    {&changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRevisionId: "rev-000000000002"}, "admiral changeset plan " + csID},
+		"behind":    {&changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, Behind: true}, "admiral changeset rebase " + csID},
+		"discarded": {&changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_DISCARDED}, "Its changeset is closed (discarded)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
@@ -77,12 +86,30 @@ func TestAPlanItsChangesetMovedPastOffersNoApply(t *testing.T) {
 			cmd.SetErr(&out)
 
 			cs := &changesetv1.ChangeSet{Id: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
-			require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatTable}, movedChangeSets{now: tc.now}, &createRunClient{}, cs,
+			runs := &createRunClient{}
+			require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatTable}, movedChangeSets{now: tc.now}, runs, cs,
 				&changesetv1.Revision{Id: "rev-000000000001", Number: 1}, planOptions{noWait: true}))
+			require.True(t, runs.diffRead, "the plan's changes are still shown")
 			require.Contains(t, out.String(), tc.want)
 			require.NotContains(t, out.String(), "changeset apply")
 		})
 	}
+}
+
+// When the changeset cannot be read again, what it said before the plan holds.
+func TestAPlanOfABehindChangesetOffersARebaseWhenItCannotBeReadAgain(t *testing.T) {
+	var out bytes.Buffer
+
+	cmd := &cobra.Command{}
+	cmd.SetContext(context.Background())
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+
+	cs := &changesetv1.ChangeSet{Id: csID, Behind: true, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
+	require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatTable}, movedChangeSets{err: errors.New("unavailable")}, &createRunClient{}, cs,
+		&changesetv1.Revision{Id: "rev-000000000001", Number: 1}, planOptions{noWait: true}))
+	require.Contains(t, out.String(), "admiral changeset rebase "+csID)
+	require.NotContains(t, out.String(), "changeset apply")
 }
 
 type closedChangeSets struct {

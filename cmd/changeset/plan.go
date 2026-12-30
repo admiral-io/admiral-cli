@@ -183,12 +183,12 @@ func planRevision(cmd *cobra.Command, opts *client.Options, changeSets changeset
 	}
 
 	// While it planned, the changeset may have closed, been edited or fallen behind.
-	now := &changesetv1.ChangeSet{Title: cs.GetTitle()}
+	now := cs
 	if got, err := changeSets.GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: cs.GetResourceName()}); err == nil {
 		now = got.GetChangeSet()
 	}
 
-	if now.GetStatus() == changesetv1.ChangeSet_CLOSED {
+	if now.GetOutcome() == changesetv1.ChangeSet_NO_CHANGES {
 		return runcmd.PrintFor(p, r, now)
 	}
 
