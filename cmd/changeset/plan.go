@@ -43,12 +43,13 @@ is canceled or is replaced by a newer one, 124 if --wait-timeout elapses; the ru
 server either way. Approve and apply the plan with 'admiral changeset
 approve' and 'admiral changeset apply'.
 
-A plan covers every component the environment runs, and one that cannot be
-planned fails it. --leave-out leaves out a component the changeset does not
-change: it is still planned and shown, but the apply does not touch it, and
-the plan does not fail when it cannot be planned. The plan does fail when
-another component needs an output that the one left out would change or that
-could not be planned; leave that component out too. It lasts for this run
+A plan can cover components the changeset does not change, and one that
+cannot be planned fails it. --leave-out leaves such a component out: the
+apply does not touch it, though the plan can still show it, and the plan
+does not fail when it cannot be planned. The plan does fail when another
+component needs an output that the one left out would change or that could
+not be planned: leave that component out too or, when the changeset changes
+it, plan again without leaving out the one it reads. It lasts for this run
 only.`,
 		Example: `  admiral changeset plan cs-7f2a1c9d0e3b
 
