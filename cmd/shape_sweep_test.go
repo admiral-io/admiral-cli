@@ -142,6 +142,7 @@ func sweepArgs(files map[string]string) map[string][]string {
 		"env get":      {"env", "get", "x/x"},
 		"env list":     {"env", "list", "x"},
 		"env update":   {"env", "update", "x/x", "--description", "y"},
+		"env plan":     {"env", "plan", "x/x", "--no-wait", "--leave-out", "x"},
 		"env values":   {"env", "values", "x/x", "x"},
 
 		"run accept":   {"run", "accept", run, "--reason", "r", "--yes"},

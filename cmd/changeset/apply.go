@@ -16,7 +16,6 @@ import (
 	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/output"
 	sdkclient "go.admiral.io/sdk/client"
-	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
@@ -249,19 +248,7 @@ func showPlan(ctx context.Context, w io.Writer, c sdkclient.AdmiralClient, cs *c
 	}
 
 	output.Writef(w, "%s  %q  by %s  (%s)\n\n", cs.GetId(), cs.GetTitle(), output.FormatActor(cs.GetCreatedBy()), r.GetId())
-	writePlan(w, diff.GetDiff(), r, full)
+	runcmd.WritePlan(w, diff.GetDiff(), r, full)
 
 	return nil
-}
-
-// writePlan writes a plan's diff in brief, or each resource whole.
-func writePlan(w io.Writer, d *agentv1.PlanDiff, r *runv1.Run, full bool) {
-	runcmd.WriteLeftOut(w, r)
-
-	if full {
-		runcmd.WriteFullDiff(w, d, r.GetPlan())
-		return
-	}
-
-	runcmd.WriteBriefDiff(w, d, r.GetPlan(), r.GetId())
 }

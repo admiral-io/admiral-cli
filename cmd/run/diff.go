@@ -24,11 +24,30 @@ var actionMark = map[agentv1.ResourceChange_Action]string{
 	agentv1.ResourceChange_TAKE_OVER: "~",
 }
 
-// WriteLeftOut says which components in r's diff the apply does not touch.
-func WriteLeftOut(w io.Writer, r *runv1.Run) {
-	if len(r.GetLeftOut()) > 0 {
-		output.Writef(w, "Left out of the apply: %s\n\n", strings.Join(r.GetLeftOut(), ", "))
+// WritePlan writes what r's plan changes, after naming what it leaves out.
+func WritePlan(w io.Writer, d *agentv1.PlanDiff, r *runv1.Run, full bool) {
+	WriteLeftOut(w, r)
+
+	if full {
+		WriteFullDiff(w, d, r.GetPlan())
+		return
 	}
+
+	WriteBriefDiff(w, d, r.GetPlan(), r.GetId())
+}
+
+// WriteLeftOut says which components in r's diff r leaves out.
+func WriteLeftOut(w io.Writer, r *runv1.Run) {
+	if len(r.GetLeftOut()) == 0 {
+		return
+	}
+
+	what := "Left out of the apply"
+	if planOnly(r) {
+		what = "Left out"
+	}
+
+	output.Writef(w, "%s: %s\n\n", what, strings.Join(r.GetLeftOut(), ", "))
 }
 
 // WriteDiff writes a plan's diffs resource by resource, as 'run diff' and

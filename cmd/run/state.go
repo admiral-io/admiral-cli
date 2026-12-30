@@ -81,6 +81,10 @@ func applyState(r *runv1.Run) State {
 	return StateUnknown
 }
 
+// planOnly is whether r plans its environment with no changeset, which shows
+// what differs from what was last applied and is never applied.
+func planOnly(r *runv1.Run) bool { return r.GetChangeSetId() == "" }
+
 // moving is whether the run goes on without anyone acting.
 func (s State) moving() bool {
 	return s.queued() || s == StatePlanning || s == StateApplying

@@ -33,6 +33,7 @@ with --project for the scope. A path and --project are never combined.`,
 		newGetCmd(opts),
 		newDescribeCmd(opts),
 		newValuesCmd(opts),
+		newPlanCmd(opts),
 		newUpdateCmd(opts),
 		newDeleteCmd(opts),
 	)

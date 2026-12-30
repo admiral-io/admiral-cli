@@ -198,8 +198,11 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 	d.Field("ID", r.GetId())
 	d.Field("Environment", environment(r))
 
-	d.Field("Changeset", ChangeSetLabel(r.GetChangeSetId(), title))
-	d.Field("Revision", r.GetRevisionId())
+	if !planOnly(r) {
+		d.Field("Changeset", ChangeSetLabel(r.GetChangeSetId(), title))
+		d.Field("Revision", r.GetRevisionId())
+	}
+
 	d.Field("Status", describeStatus(r))
 	d.Field("Created by", output.FormatActorWithID(r.GetCreatedBy()))
 	d.Field("Created", output.FormatDescribeTime(r.GetCreatedAt()))
@@ -331,23 +334,27 @@ func hints(r *runv1.Run, diffShown bool, instead string) []string {
 	return out
 }
 
-// leaveOutHint is how to plan r's changeset without a component that failed, or
+// leaveOutHint is how to plan again without a component that failed, or
 // nothing when none did. The run does not say which components the changeset
 // changes, and those cannot be left out, so it names only the ones r left out.
 func leaveOutHint(r *runv1.Run) string {
 	failed := slices.ContainsFunc(r.GetPlan().GetComponents(), func(c *agentv1.ComponentPlan) bool {
 		return c.GetStatus() == agentv1.ComponentPlan_FAILED && !slices.Contains(r.GetLeftOut(), c.GetComponent())
 	})
-	if r.GetChangeSetId() == "" || !failed {
+	if !failed {
 		return ""
 	}
 
-	cmd := "admiral changeset plan " + r.GetChangeSetId()
+	what, cmd := "a component that the changeset does not change", "admiral changeset plan "+r.GetChangeSetId()
+	if planOnly(r) {
+		what, cmd = "a component", "admiral env plan "+environment(r)
+	}
+
 	for _, name := range r.GetLeftOut() {
 		cmd += " --leave-out " + name
 	}
 
-	return "To leave out a component that the changeset does not change, run: " + cmd + " --leave-out <component>"
+	return "To leave out " + what + ", run: " + cmd + " --leave-out <component>"
 }
 
 // planTable is one row per component of a plan. The message column shows only
@@ -413,13 +420,16 @@ func finishedAt(r *runv1.Run) *timestamppb.Timestamp {
 	return r.GetPlan().GetFinishedAt()
 }
 
-// nextSteps says how to act on a planned run: through its changeset when it
-// has one, approving first only when the environment asks for approvals.
+// nextSteps says how to act on a planned run: through its changeset,
+// approving first only when the environment asks for approvals.
 func nextSteps(r *runv1.Run) []string {
-	verb, target := "admiral run", r.GetId()
-	if r.GetChangeSetId() != "" {
-		verb, target = "admiral changeset", r.GetChangeSetId()
+	if planOnly(r) {
+		return putBackHints(r)
 	}
+
+	const verb = "admiral changeset"
+
+	target := r.GetChangeSetId()
 
 	var steps []string
 	if n := requiredApprovals(r.GetRequiredApproval()); n > 0 {
@@ -428,6 +438,35 @@ func nextSteps(r *runv1.Run) []string {
 	}
 
 	return append(steps, ApplyHint(r, verb+" apply "+target))
+}
+
+// putBackHints says how to put back what r, a plan with no changeset, found
+// to differ, or that nothing does.
+func putBackHints(r *runv1.Run) []string {
+	var differ, unread []string
+
+	for _, c := range r.GetPlan().GetComponents() {
+		switch {
+		case c.GetStatus() == agentv1.ComponentPlan_FAILED:
+			unread = append(unread, c.GetComponent())
+		case c.GetDrifted() || changeSummary([]*agentv1.ComponentPlan{c}) != "":
+			differ = append(differ, c.GetComponent())
+		}
+	}
+
+	var out []string
+	if len(unread) > 0 {
+		out = append(out, "Not checked, because it could not be planned: "+strings.Join(unread, ", "))
+	}
+
+	if len(differ) == 0 {
+		return append(out, "Nothing that was checked differs from what Admiral last applied.")
+	}
+
+	return append(out,
+		"This run only shows what differs. To put it back, reapply it in a changeset:\n"+
+			"  admiral changeset create "+environment(r)+" --title \"Put back "+strings.Join(differ, ", ")+"\"\n"+
+			"  admiral changeset reapply <changeset> "+strings.Join(differ, " ")+" --plan")
 }
 
 // ChangesNothing is whether applying r's plan would change no resource.

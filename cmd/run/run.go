@@ -19,7 +19,9 @@ func NewRunCmd(opts *client.Options) *RunCmd {
 		Aliases: []string{"runs"},
 		Short:   "Inspect, approve and apply runs",
 		Long: `A run plans a revision of a changeset against its environment, and once
-approved applies it. 'admiral changeset plan' starts one.
+approved applies it. 'admiral changeset plan' starts one. A run that 'admiral
+env plan' starts has no changeset. It shows what differs from what Admiral last
+applied, and is never applied.
 
 Commands take a run ID (run-xxxxxxxxxxxx).`,
 		SilenceUsage:  true,
