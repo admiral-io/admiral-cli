@@ -468,8 +468,8 @@ func putBackHints(r *runv1.Run) []string {
 		names []string
 	}{
 		{"Not checked, because it could not be planned: ", unread},
-		{"Would change, though nothing changed it outside Admiral: ", moved},
-		{"Changed outside Admiral, but a reapply would change nothing: ", unchanged},
+		{"Would change, but not counted as changed outside Admiral: ", moved},
+		{"Changed outside Admiral, but a reapply would change no resource: ", unchanged},
 	} {
 		if len(l.names) > 0 {
 			out = append(out, l.says+strings.Join(l.names, ", "))

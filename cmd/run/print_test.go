@@ -578,12 +578,12 @@ func TestOnlyADriftedChangeIsOfferedAReapply(t *testing.T) {
 			plan: &agentv1.ComponentPlan{Component: "web", Changes: []*agentv1.ResourceChange{
 				change("Service", "web", agentv1.ResourceChange_CREATE), change("Service", "web", agentv1.ResourceChange_DESTROY),
 			}},
-			want: "Would change, though nothing changed it outside Admiral: web",
+			want: "Would change, but not counted as changed outside Admiral: web",
 		},
 		{
 			name: "drift the configuration does not set",
 			plan: &agentv1.ComponentPlan{Component: "web", Drifted: true},
-			want: "Changed outside Admiral, but a reapply would change nothing: web",
+			want: "Changed outside Admiral, but a reapply would change no resource: web",
 		},
 		{
 			name: "deferred",
