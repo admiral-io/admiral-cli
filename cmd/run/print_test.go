@@ -19,6 +19,7 @@ import (
 	"go.admiral.io/cli/internal/credentials"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
+	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
@@ -58,9 +59,9 @@ func k8sRef(kind, name string) *agentv1.ResourceRef {
 
 func planned(rule *environmentv1.ApprovalRule) *runv1.Run {
 	return &runv1.Run{
-		Id: testRunID, ChangeSetId: csID, Source: &runv1.Run_RevisionId{RevisionId: "rev-q8tx5359s1nk"},
-		Status: runv1.Run_PLANNED, RequiredApproval: rule,
-		Plan: &runv1.PlanPhase{PlanDigest: "sha256:4965", Components: []*agentv1.ComponentPlan{{
+		Id: testRunID, ChangeSetId: csID, RevisionId: "rev-q8tx5359s1nk",
+		RequiredApproval: rule,
+		Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:4965", Components: []*agentv1.ComponentPlan{{
 			Component: "podinfo", Changes: []*agentv1.ResourceChange{change("Deployment", "podinfo", agentv1.ResourceChange_CREATE)},
 		}}},
 	}
@@ -76,7 +77,7 @@ func TestPlannedRunHints(t *testing.T) {
 	assert.NotContains(t, out, "admiral run apply")
 
 	withDiff := func(p *output.Printer, r *runv1.Run, title string) error {
-		return PrintWithDiff(p, r, title, func(w io.Writer) { output.Writef(w, "\n+ podinfo: the diff\n") })
+		return PrintWithDiff(p, r, &changesetv1.ChangeSet{Title: title}, func(w io.Writer) { output.Writef(w, "\n+ podinfo: the diff\n") })
 	}
 	out = render(t, withDiff, planned(&environmentv1.ApprovalRule{RequiredApprovals: 1}))
 	assert.NotContains(t, out, "run diff", "the diff is shown")
@@ -89,10 +90,31 @@ func TestPlannedRunHints(t *testing.T) {
 	assert.Contains(t, render(t, Print, groups), "It needs 2 approval(s)")
 }
 
+// A plan its changeset has moved past is not offered for applying.
+func TestAPlanItsChangesetMovedPastOffersNoApply(t *testing.T) {
+	testCases := []struct {
+		cs   *changesetv1.ChangeSet
+		want string
+	}{
+		{&changesetv1.ChangeSet{Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_NO_CHANGES}, "found nothing to change"},
+		{&changesetv1.ChangeSet{Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_DISCARDED}, "closed (discarded)"},
+		{&changesetv1.ChangeSet{Behind: true}, "changeset rebase " + csID + " --plan"},
+		{&changesetv1.ChangeSet{LatestRevisionId: "rev-newer"}, "changeset plan " + csID},
+	}
+	for _, tc := range testCases {
+		tc.cs.Id = csID
+		out := render(t, func(p *output.Printer, r *runv1.Run, _ string) error { return PrintFor(p, r, tc.cs) }, planned(nil))
+		assert.Contains(t, out, tc.want)
+		assert.NotContains(t, out, "changeset apply")
+	}
+
+	current := &changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRevisionId: "rev-q8tx5359s1nk"}
+	assert.Empty(t, NotApplicable(current, planned(nil)))
+}
+
 func TestApplyShowsWhatEachComponentChanged(t *testing.T) {
 	r := planned(nil)
-	r.Status = runv1.Run_APPLIED
-	r.Apply = &runv1.ApplyPhase{Components: []*runv1.ComponentApply{
+	r.Apply = &runv1.ApplyPhase{Status: runv1.ApplyPhase_SUCCEEDED, Components: []*runv1.ComponentApply{
 		{Component: "podinfo", Status: runv1.ComponentApply_SUCCEEDED},
 	}}
 	out := render(t, Print, r)
@@ -236,21 +258,21 @@ func path(segs ...any) *agentv1.DiffPath {
 
 func TestProgressStatusSaysWhyARunWaits(t *testing.T) {
 	q := func(w agentv1.WaitReason) *runv1.Run {
-		return &runv1.Run{Status: runv1.Run_QUEUED, WaitReason: w}
+		return &runv1.Run{Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_QUEUED, WaitReason: w}}
 	}
 	assert.Equal(t, "waiting for an agent", progressStatus(q(agentv1.WaitReason_BACKOFF)))
 	assert.Equal(t, "waiting for an agent", progressStatus(q(agentv1.WaitReason_WAIT_REASON_UNSPECIFIED)))
 	assert.Equal(t, "waiting: the agent is offline", progressStatus(q(agentv1.WaitReason_AGENT_OFFLINE)))
-	assert.Equal(t, "planning", progressStatus(&runv1.Run{Status: runv1.Run_PLANNING}))
+	assert.Equal(t, "planning", progressStatus(&runv1.Run{Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_RUNNING}}))
 }
 
 // The status can say planned a moment before the plan is recorded; the wait
 // goes on until the plan is readable, or the summary prints empty.
 func TestAPlannedRunIsSettledOnceItsPlanIsRecorded(t *testing.T) {
-	assert.False(t, settled(&runv1.Run{Status: runv1.Run_PLANNED}))
-	assert.True(t, settled(&runv1.Run{Status: runv1.Run_PLANNED, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}))
-	assert.True(t, settled(&runv1.Run{Status: runv1.Run_NO_CHANGES}))
-	assert.False(t, settled(&runv1.Run{Status: runv1.Run_APPLYING}))
+	assert.False(t, settled(&runv1.Run{Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}}))
+	assert.True(t, settled(&runv1.Run{Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1"}}))
+	assert.True(t, settled(&runv1.Run{}), "a status this version cannot read ends the wait")
+	assert.False(t, settled(&runv1.Run{Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_RUNNING}}))
 }
 
 func TestRefusalSaysWhatUnblocksIt(t *testing.T) {
@@ -264,7 +286,7 @@ func TestRefusalSaysWhatUnblocksIt(t *testing.T) {
 	held := status.Error(codes.FailedPrecondition, "change set "+csID+"'s partial apply holds the environment; it is applied again, edited or reverted first")
 	assert.Equal(t, "To finish it, run: admiral changeset plan "+csID+", then apply it\n"+
 		"To change it first, run: admiral changeset set "+csID+" <component>.<path>=<value>, then plan and apply it\n"+
-		"To undo it, run: admiral changeset revert "+csID+"\n"+
+		"To undo it, run: admiral changeset revert "+csID+" --reason ...\n"+
 		"As break-glass, an organization admin accepts what landed: admiral run accept <run> --reason ...",
 		cmderr.Hint(Refusal(held, "admiral changeset", "cs-other0000000")))
 
@@ -280,10 +302,13 @@ func TestRefusalSaysWhatUnblocksIt(t *testing.T) {
 // A partial outcome names the exits in order: apply again, change it first,
 // undo it. Accepting what landed is last, as break-glass.
 func TestPartialOutcomeNamesApplyAgainEditRevertAndAccept(t *testing.T) {
-	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_PARTIAL})
+	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Apply: &runv1.ApplyPhase{
+		Status: runv1.ApplyPhase_FAILED, Components: []*runv1.ComponentApply{
+			{Component: "db", Status: runv1.ComponentApply_SUCCEEDED}, {Component: "api", Status: runv1.ComponentApply_FAILED},
+		}}})
 	assert.Equal(t, "To finish it, run: admiral changeset plan "+csID+", then apply it\n"+
 		"To change it first, run: admiral changeset set "+csID+" <component>.<path>=<value>, then plan and apply it\n"+
-		"To undo it, run: admiral changeset revert "+csID+"\n"+
+		"To undo it, run: admiral changeset revert "+csID+" --reason ...\n"+
 		"As break-glass, an organization admin accepts what landed: admiral run accept "+testRunID+" --reason ...",
 		cmderr.Hint(err))
 }
@@ -292,16 +317,17 @@ func TestPartialOutcomeNamesApplyAgainEditRevertAndAccept(t *testing.T) {
 // the fix forward and a revert of that component alone. Nothing is held, so
 // accept is never offered.
 func TestUnhealthyOutcomeOffersFixForwardAndRevertingTheComponent(t *testing.T) {
-	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_UNHEALTHY,
-		Apply: &runv1.ApplyPhase{Components: []*runv1.ComponentApply{
+	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID,
+		Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_SUCCEEDED, Components: []*runv1.ComponentApply{
 			{Component: "db", Status: runv1.ComponentApply_SUCCEEDED},
-			{Component: "api", Status: runv1.ComponentApply_UNHEALTHY},
+			{Component: "api", Status: runv1.ComponentApply_SUCCEEDED, Health: &environmentv1.EnvironmentComponent_Health{
+				Status: environmentv1.EnvironmentComponent_Health_UNHEALTHY}},
 		}}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "api did not become healthy; the environment is not held")
 	assert.Equal(t, "To see why, run: admiral run logs "+testRunID+"\n"+
 		"To fix it forward, put the fix in a new changeset\n"+
-		"To put api back, run: admiral changeset revert "+csID+" --component api",
+		"To put api back, run: admiral changeset revert "+csID+" --component api --reason ...",
 		cmderr.Hint(err))
 	assert.NotContains(t, cmderr.Hint(err), "accept")
 }
@@ -309,11 +335,11 @@ func TestUnhealthyOutcomeOffersFixForwardAndRevertingTheComponent(t *testing.T) 
 // An unknown outcome says to plan first: the plan diffs against what is
 // really there, so it shows what landed before anyone undoes or accepts it.
 func TestUnknownOutcomeSaysToPlanFirst(t *testing.T) {
-	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Status: runv1.Run_UNKNOWN})
+	err := Outcome(&runv1.Run{Id: testRunID, ChangeSetId: csID, Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_UNKNOWN}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown")
 	assert.Equal(t, "To see what landed and finish it, run: admiral changeset plan "+csID+", then apply it\n"+
-		"To undo it, run: admiral changeset revert "+csID+"\n"+
+		"To undo it, run: admiral changeset revert "+csID+" --reason ...\n"+
 		"As break-glass, an organization admin accepts what landed: admiral run accept "+testRunID+" --reason ...",
 		cmderr.Hint(err))
 }
@@ -353,7 +379,7 @@ func TestRunShowsItsChangesetTitle(t *testing.T) {
 
 // A plan that found nothing has no diff to point at.
 func TestNoChangesRunHasNoDiffHint(t *testing.T) {
-	r := &runv1.Run{Id: testRunID, Status: runv1.Run_NO_CHANGES, Plan: &runv1.PlanPhase{PlanDigest: "sha256:1"}}
+	r := &runv1.Run{Id: testRunID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1"}}
 	assert.NotContains(t, render(t, Print, r), "run diff")
 }
 

@@ -21,8 +21,8 @@ func newRemoveCmd(opts *client.Options) *cobra.Command {
 		ValidArgsFunction: complete.Positions(complete.Envs(opts), complete.ComponentsOf(opts, false)),
 		Short:             "Remove a component",
 		Long: `Remove a component. A component this changeset adds is dropped and its
-name released; a live one is proposed for destruction. Nothing is destroyed
-by this command.
+name released; a live one is deleted, with everything it created, when the
+changeset is applied. Nothing is deleted by this command.
 
 With --orphan, a live component is proposed to stop being managed instead:
 its resources stay where they are.`,
@@ -43,7 +43,7 @@ its resources stay where they are.`,
 			}
 
 			e := &changesetv1.Edit{
-				Edit: &changesetv1.Edit_RemoveComponent{RemoveComponent: &changesetv1.RemoveComponent{Component: args[1]}},
+				Edit: &changesetv1.Edit_DeleteComponent{DeleteComponent: &changesetv1.DeleteComponent{Component: args[1]}},
 			}
 			if orphan {
 				e.Edit = &changesetv1.Edit_OrphanComponent{OrphanComponent: &changesetv1.OrphanComponent{Component: args[1]}}
@@ -53,7 +53,7 @@ its resources stay where they are.`,
 		},
 	}
 
-	cmd.Flags().BoolVar(&orphan, "orphan", false, "stop managing a live component without destroying its resources")
+	cmd.Flags().BoolVar(&orphan, "orphan", false, "stop managing a live component without deleting its resources")
 	revisionFlag(cmd, &ifRev)
 	planFlags(cmd, &po)
 

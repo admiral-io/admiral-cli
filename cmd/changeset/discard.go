@@ -13,7 +13,10 @@ import (
 )
 
 func newDiscardCmd(opts *client.Options) *cobra.Command {
-	var yes bool
+	var (
+		reason string
+		yes    bool
+	)
 
 	cmd := &cobra.Command{
 		Use:               "discard <changeset>",
@@ -22,11 +25,11 @@ func newDiscardCmd(opts *client.Options) *cobra.Command {
 		Long: `Discard an open changeset.
 
 The component names it reserved are released and it is closed. A closed
-changeset cannot be edited again.`,
-		Example: `  admiral changeset discard cs-7f2a1c9d0e3b
+changeset cannot be edited again. The reason is recorded on it.`,
+		Example: `  admiral changeset discard cs-7f2a1c9d0e3b --reason "replaced by #412"
 
   # Skip the confirmation prompt
-  admiral changeset discard cs-7f2a1c9d0e3b --yes`,
+  admiral changeset discard cs-7f2a1c9d0e3b --reason "replaced by #412" --yes`,
 		Args: flags.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, err := parseChangeSet(args[0])
@@ -50,7 +53,7 @@ changeset cannot be edited again.`,
 			}
 
 			if _, err := c.ChangeSet().DiscardChangeSet(cmd.Context(), &changesetv1.DiscardChangeSetRequest{
-				ResourceName: csName,
+				ResourceName: csName, Reason: reason,
 			}); err != nil {
 				return err
 			}
@@ -61,6 +64,8 @@ changeset cannot be edited again.`,
 		},
 	}
 
+	cmd.Flags().StringVar(&reason, "reason", "", "why, recorded on the changeset")
+	_ = cmd.MarkFlagRequired("reason")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")
 
 	return cmd

@@ -15,6 +15,7 @@ import (
 
 func newRevertCmd(opts *client.Options) *cobra.Command {
 	var (
+		reason      string
 		title       string
 		description string
 		components  []string
@@ -32,14 +33,15 @@ goes back to its content from before the changeset. When that revision
 lands, the changeset reads as reverted, or as applied with what it kept.
 
 Once the changeset has applied, the revert opens a new changeset that
-undoes all of it. When that one lands, the original reads as reverted.
+undoes all of it, or only what --component names. The original still reads
+as applied.
 
 Either way the revert is planned, approved and applied like any revision.
 The changeset is named by its ID.`,
-		Example: `  admiral changeset revert cs-7f2a1c9d0e3b
+		Example: `  admiral changeset revert cs-7f2a1c9d0e3b --reason "errors doubled"
 
   # Undo only the component that failed, keep the rest, and plan it
-  admiral changeset revert cs-7f2a1c9d0e3b --component api --plan`,
+  admiral changeset revert cs-7f2a1c9d0e3b --component api --reason "api never started" --plan`,
 		Args: flags.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target := names.Last(args[0])
@@ -62,6 +64,7 @@ The changeset is named by its ID.`,
 				ResourceName: names.ChangeSet(args[0]),
 				ChangeSet:    &changesetv1.ChangeSet{Title: title, Description: description},
 				Components:   components,
+				Reason:       reason,
 			})
 			if err != nil {
 				return err
@@ -85,13 +88,15 @@ The changeset is named by its ID.`,
 				return err
 			}
 
-			return planRevision(cmd, opts, c.Run(), got.GetChangeSet(), got.GetLatestRevision(), po)
+			return planRevision(cmd, opts, c.ChangeSet(), c.Run(), got.GetChangeSet(), got.GetLatestRevision(), po)
 		},
 	}
 
+	cmd.Flags().StringVar(&reason, "reason", "", "why, recorded on the revision that reverts it")
+	_ = cmd.MarkFlagRequired("reason")
 	cmd.Flags().StringVar(&title, "title", "", `a new changeset's title (default "Revert" and the reverted changeset's title)`)
 	cmd.Flags().StringVar(&description, "description", "", "what a new changeset's revert is for")
-	cmd.Flags().StringArrayVar(&components, "component", nil, "a component to return, for a changeset holding its environment (repeatable; default all)")
+	cmd.Flags().StringArrayVar(&components, "component", nil, "a component to return to what it was (repeatable; default all)")
 	planFlags(cmd, &po)
 
 	return cmd

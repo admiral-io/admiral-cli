@@ -39,7 +39,7 @@ component it touches into one artifact that 'admiral changeset get
 
 The command prints the run's ID, waits until the plan is done and prints
 the run and its diff, resource by resource. It exits 1 if the run fails or
-is superseded, 124 if --wait-timeout elapses; the run continues on the
+is canceled or is replaced by a newer one, 124 if --wait-timeout elapses; the run continues on the
 server either way. Approve and apply the plan with 'admiral changeset
 approve' and 'admiral changeset apply'.`,
 		Example: `  admiral changeset plan cs-7f2a1c9d0e3b
@@ -83,7 +83,7 @@ approve' and 'admiral changeset apply'.`,
 					"To see the head, run: admiral changeset diff "+csID)
 			}
 
-			return planRevision(cmd, opts, c.Run(), resp.ChangeSet, resp.LatestRevision, po)
+			return planRevision(cmd, opts, c.ChangeSet(), c.Run(), resp.ChangeSet, resp.LatestRevision, po)
 		},
 	}
 
@@ -136,7 +136,7 @@ func (po *planOptions) check(cmd *cobra.Command) error {
 
 // planRevision starts the run that plans rev and, unless --no-wait, waits
 // for it to settle. The exit code is the run's outcome.
-func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPIClient, cs *changesetv1.ChangeSet, rev *changesetv1.Revision, po planOptions) error {
+func planRevision(cmd *cobra.Command, opts *client.Options, changeSets changesetv1.ChangeSetAPIClient, runs runv1.RunAPIClient, cs *changesetv1.ChangeSet, rev *changesetv1.Revision, po planOptions) error {
 	if rev == nil {
 		return fmt.Errorf("the server returned no revision for %s", cs.GetId())
 	}
@@ -150,7 +150,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 		Parent: env,
 		Run: &runv1.Run{
 			ChangeSetId: cs.GetId(),
-			Source:      &runv1.Run_RevisionId{RevisionId: rev.GetId()},
+			RevisionId:  rev.GetId(),
 		},
 	})
 	if err != nil {
@@ -173,7 +173,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 
 	progress.End()
 	// Under -o json|yaml the run is the whole answer; 'run diff' has the rest.
-	withDiff := r.GetStatus() == runv1.Run_PLANNED && opts.OutputFormat.IsTable()
+	withDiff := runcmd.StateOf(r) == runcmd.StatePlanned && opts.OutputFormat.IsTable()
 	if !withDiff {
 		if err := runcmd.Print(p, r, cs.GetTitle()); err != nil {
 			return err
@@ -182,12 +182,22 @@ func planRevision(cmd *cobra.Command, opts *client.Options, runs runv1.RunAPICli
 		return runcmd.Outcome(r)
 	}
 
+	// While it planned, the changeset may have closed, been edited or fallen behind.
+	now := cs
+	if got, err := changeSets.GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: cs.GetResourceName()}); err == nil {
+		now = got.GetChangeSet()
+	}
+
+	if now.GetOutcome() == changesetv1.ChangeSet_NO_CHANGES {
+		return runcmd.PrintFor(p, r, now)
+	}
+
 	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: runName(r) + "/planDiff"})
 	if err != nil {
 		return err
 	}
 
-	if err := runcmd.PrintWithDiff(p, r, cs.GetTitle(), func(w io.Writer) {
+	if err := runcmd.PrintWithDiff(p, r, now, func(w io.Writer) {
 		writePlan(w, diff.GetDiff(), r, po.full)
 	}); err != nil {
 		return err

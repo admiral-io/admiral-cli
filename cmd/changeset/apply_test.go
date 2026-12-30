@@ -27,7 +27,7 @@ func latestWith(t *testing.T, cs *changesetv1.ChangeSet, r *runv1.Run) (*runv1.R
 
 func TestLatestPlanIsThePlannedRun(t *testing.T) {
 	r, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID},
-		&runv1.Run{Id: runID, Status: runv1.Run_PLANNED})
+		&runv1.Run{Id: runID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}})
 	require.NoError(t, err)
 	require.Equal(t, runID, r.GetId())
 }
@@ -39,24 +39,43 @@ func TestLatestPlanRefusesWhatIsNotWaitingOnAPlan(t *testing.T) {
 	require.Contains(t, cmderr.Hint(err), "admiral changeset plan "+csID)
 
 	cases := []struct {
-		status runv1.Run_Status
-		want   string
-		hint   string
+		run  *runv1.Run
+		want string
+		hint string
 	}{
-		{runv1.Run_PLANNING, "is still planning", "admiral run describe " + runID + " --wait"},
-		{runv1.Run_NO_CHANGES, "found nothing to change", ""},
-		{runv1.Run_FAILED, "latest plan failed", "admiral changeset plan " + csID},
-		{runv1.Run_APPLIED, "is applied, not waiting on a plan", ""},
+		{&runv1.Run{Id: runID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_RUNNING}}, "is still planning", "admiral run describe " + runID + " --wait"},
+		{&runv1.Run{Id: runID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_FAILED}}, "latest plan failed", "admiral changeset plan " + csID},
+		{&runv1.Run{Id: runID, Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_SUCCEEDED}}, "is applied, not waiting on a plan", ""},
 	}
 	for _, tc := range cases {
-		_, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID},
-			&runv1.Run{Id: runID, Status: tc.status})
-		require.ErrorContains(t, err, tc.want, tc.status.String())
+		_, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID}, tc.run)
+		require.ErrorContains(t, err, tc.want)
 
 		if tc.hint != "" {
-			require.Contains(t, cmderr.Hint(err), tc.hint, tc.status.String())
+			require.Contains(t, cmderr.Hint(err), tc.hint)
 		}
 	}
+}
+
+// An edit after the plan makes the plan stale before a newer run replaces it.
+func TestLatestPlanRefusesAPlanFromBeforeTheLastEdit(t *testing.T) {
+	_, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID, LatestRevisionId: "rev-2"},
+		&runv1.Run{Id: runID, RevisionId: "rev-1", Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}})
+	require.EqualError(t, err, csID+" was edited after its latest plan ("+runID+")")
+	require.Contains(t, cmderr.Hint(err), "admiral changeset plan "+csID)
+}
+
+// A closed changeset has nothing left to apply, and says how it ended.
+func TestLatestPlanRefusesAClosedChangeset(t *testing.T) {
+	closed := func(o changesetv1.ChangeSet_Outcome) error {
+		_, err := latestWith(t, &changesetv1.ChangeSet{Id: csID, LatestRunId: runID, Status: changesetv1.ChangeSet_CLOSED, Outcome: o},
+			&runv1.Run{Id: runID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}})
+
+		return err
+	}
+
+	require.EqualError(t, closed(changesetv1.ChangeSet_NO_CHANGES), csID+" is closed: its plan found nothing to change")
+	require.EqualError(t, closed(changesetv1.ChangeSet_DISCARDED), csID+" is closed (discarded)")
 }
 
 // What is shown before the question names the changeset, its author and

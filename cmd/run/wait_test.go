@@ -37,8 +37,8 @@ func (s *stubRuns) GetRun(context.Context, *runv1.GetRunRequest, ...grpc.CallOpt
 
 func queuedOnUnenrolled() *runv1.Run {
 	return &runv1.Run{
-		Id: testRunID, Status: runv1.Run_QUEUED, WaitReason: agentv1.WaitReason_AGENT_NOT_ENROLLED,
-		Plan: &runv1.PlanPhase{Jobs: []*runv1.RunJob{{
+		Id: testRunID,
+		Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_QUEUED, WaitReason: agentv1.WaitReason_AGENT_NOT_ENROLLED, Jobs: []*runv1.RunJob{{
 			JobId: "job-1", AgentId: "agt-prod", WaitReason: agentv1.WaitReason_AGENT_NOT_ENROLLED,
 		}}},
 	}
@@ -50,11 +50,11 @@ func TestWaitStopsOnAnUnenrolledAgent(t *testing.T) {
 	noPollDelay(t)
 
 	stub := &stubRuns{next: queuedOnUnenrolled()}
-	start := &runv1.Run{Id: testRunID, Status: runv1.Run_RENDERING}
+	start := &runv1.Run{Id: testRunID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_QUEUED}}
 	last, err := Wait(context.Background(), stub, start, DefaultWaitTimeout, true, io.Discard)
 	require.Error(t, err)
 	assert.Equal(t, 1, stub.polls, "stops on the first poll that shows the agent unenrolled")
-	assert.Equal(t, runv1.Run_QUEUED, last.GetStatus())
+	assert.Equal(t, StateQueued, StateOf(last))
 
 	err = WaitError(err, start)
 	assert.Equal(t, "run "+testRunID+" is queued: agent agt-prod has never enrolled", err.Error())
@@ -69,7 +69,7 @@ func TestABrokenWaitSaysTheRunContinues(t *testing.T) {
 	noPollDelay(t)
 
 	stub := &stubRuns{err: cmderr.WithRequestID(status.Error(codes.Internal, "internal error"), "3f6c1d2e-req")}
-	start := &runv1.Run{Id: testRunID, Status: runv1.Run_APPLYING}
+	start := &runv1.Run{Id: testRunID, Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_RUNNING}}
 	_, err := Wait(context.Background(), stub, start, DefaultWaitTimeout, true, io.Discard)
 
 	err = WaitError(err, start)
@@ -83,7 +83,7 @@ func TestWaitFollowsThroughEnrollment(t *testing.T) {
 	noPollDelay(t)
 
 	stub := &stubRuns{next: queuedOnUnenrolled()}
-	start := &runv1.Run{Id: testRunID, Status: runv1.Run_RENDERING}
+	start := &runv1.Run{Id: testRunID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_QUEUED}}
 	_, err := Wait(context.Background(), stub, start, 50*time.Millisecond, false, io.Discard)
 	assert.IsType(t, errWaitElapsed{}, err, "only the timeout ends it")
 	assert.Greater(t, stub.polls, 1)
@@ -93,11 +93,11 @@ func TestWaitFollowsThroughEnrollment(t *testing.T) {
 func TestWaitKeepsWaitingOnAnOfflineAgent(t *testing.T) {
 	noPollDelay(t)
 
-	offline := &runv1.Run{Id: testRunID, Status: runv1.Run_QUEUED, WaitReason: agentv1.WaitReason_AGENT_OFFLINE}
-	stub := &stubRuns{next: &runv1.Run{Id: testRunID, Status: runv1.Run_NO_CHANGES}}
+	offline := &runv1.Run{Id: testRunID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_QUEUED, WaitReason: agentv1.WaitReason_AGENT_OFFLINE}}
+	stub := &stubRuns{next: &runv1.Run{Id: testRunID, Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1"}}}
 	last, err := Wait(context.Background(), stub, offline, DefaultWaitTimeout, true, io.Discard)
 	require.NoError(t, err)
-	assert.Equal(t, runv1.Run_NO_CHANGES, last.GetStatus())
+	assert.Equal(t, StatePlanned, StateOf(last))
 }
 
 func noPollDelay(t *testing.T) {

@@ -62,10 +62,10 @@ component's contract violations.`,
 }
 
 var actionMark = map[changesetv1.EntryAction]string{
-	changesetv1.EntryAction_CREATE:  "+",
-	changesetv1.EntryAction_UPDATE:  "~",
-	changesetv1.EntryAction_DESTROY: "-",
-	changesetv1.EntryAction_ORPHAN:  "-",
+	changesetv1.EntryAction_CREATE: "+",
+	changesetv1.EntryAction_UPDATE: "~",
+	changesetv1.EntryAction_DELETE: "-",
+	changesetv1.EntryAction_ORPHAN: "-",
 }
 
 func writeDiff(w io.Writer, csID string, d *changesetv1.DiffChangeSetResponse) {

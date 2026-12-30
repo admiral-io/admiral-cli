@@ -15,7 +15,6 @@ import (
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
-	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
 func items(names ...string) []proto.Message {
@@ -198,9 +197,9 @@ func TestParseFormat_Name(t *testing.T) {
 
 func TestFormatEnum(t *testing.T) {
 	// Enum values are unprefixed; only the zero value keeps one.
-	require.Equal(t, "NoChanges", FormatEnum(runv1.Run_NO_CHANGES))
-	require.Equal(t, "Applied", FormatEnum(runv1.Run_APPLIED))
-	require.Equal(t, None, FormatEnum(runv1.Run_STATUS_UNSPECIFIED))
+	require.Equal(t, "NoChanges", FormatEnum(changesetv1.ChangeSet_NO_CHANGES))
+	require.Equal(t, "Applied", FormatEnum(changesetv1.ChangeSet_APPLIED))
+	require.Equal(t, None, FormatEnum(changesetv1.ChangeSet_STATUS_UNSPECIFIED))
 	require.Equal(t, "open", FormatEnumKebab(changesetv1.ChangeSet_OPEN))
 	require.Equal(t, "agent-offline", FormatEnumKebab(agentv1.WaitReason_AGENT_OFFLINE))
 	require.Equal(t, "ssh-key", FormatEnumKebab(credentialv1.Credential_SSH_KEY))

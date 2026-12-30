@@ -27,26 +27,17 @@ var (
 	pollMax   = 10 * time.Second
 )
 
-// Settled reports whether a run waits on people or has ended: nothing more
-// happens to it without someone acting.
-func Settled(s runv1.Run_Status) bool {
-	switch s {
-	case runv1.Run_RENDERING, runv1.Run_QUEUED, runv1.Run_PLANNING,
-		runv1.Run_APPLYING, runv1.Run_STATUS_UNSPECIFIED:
-		return false
-	}
-
-	return true
-}
-
-// settled is Settled, and for a planned run also that its plan is readable:
-// the status can turn planned a moment before the plan it names is recorded.
+// settled is whether nothing more happens to r without someone acting. A
+// planned run is settled once its plan is readable: the status can turn a
+// moment before the plan is recorded. A state this version cannot read ends
+// the wait, since waiting longer would not make it readable.
 func settled(r *runv1.Run) bool {
-	if r.GetStatus() == runv1.Run_PLANNED && r.GetPlan().GetPlanDigest() == "" {
+	s := StateOf(r)
+	if s == StatePlanned && r.GetPlan().GetPlanDigest() == "" {
 		return false
 	}
 
-	return Settled(r.GetStatus())
+	return !s.moving()
 }
 
 type errWaitElapsed struct{ last *runv1.Run }
@@ -98,7 +89,7 @@ func (p *Progress) End() {
 // agent that has never enrolled; without it, it waits through an install. A
 // canceled context ends the wait, not the run.
 func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout time.Duration, stopUnenrolled bool, progress io.Writer) (*runv1.Run, error) {
-	if !Settled(cur.GetStatus()) {
+	if StateOf(cur).moving() {
 		output.Writef(progress, "Run %s is %s\n", cur.GetId(), progressStatus(cur))
 	}
 
@@ -133,7 +124,7 @@ func Wait(ctx context.Context, c runv1.RunAPIClient, cur *runv1.Run, timeout tim
 		}
 
 		next := resp.GetRun()
-		if progressStatus(next) != progressStatus(cur) && !Settled(next.GetStatus()) {
+		if progressStatus(next) != progressStatus(cur) && StateOf(next).moving() {
 			output.Writef(progress, "Run %s is %s\n", next.GetId(), progressStatus(next))
 		}
 
@@ -180,7 +171,7 @@ func WaitError(err error, r *runv1.Run) error {
 }
 
 func notEnrolled(r *runv1.Run) bool {
-	return r.GetStatus() == runv1.Run_QUEUED && r.GetWaitReason() == agentv1.WaitReason_AGENT_NOT_ENROLLED
+	return StateOf(r).queued() && waitReason(r) == agentv1.WaitReason_AGENT_NOT_ENROLLED
 }
 
 // notEnrolledAgent is the agent a not-enrolled run waits on, from its jobs.
@@ -197,51 +188,79 @@ func notEnrolledAgent(r *runv1.Run) string {
 // Outcome is the exit status of a settled run. A run still moving
 // (--no-wait) is not a failure.
 func Outcome(r *runv1.Run) error {
-	switch r.GetStatus() {
-	case runv1.Run_FAILED:
-		msg := r.GetApply().GetStatusReason()
-		if r.GetApply() == nil {
-			msg = r.GetPlan().GetStatusReason()
-		}
-
-		return cmderr.Reported(fmt.Errorf("run %s failed: %s", r.GetId(), msg))
-	case runv1.Run_PARTIAL:
+	switch StateOf(r) {
+	case StatePlanFailed:
+		return cmderr.Reported(fmt.Errorf("run %s's plan failed%s", r.GetId(), because(r.GetPlan().GetStatusReason())))
+	case StatePlanCanceled:
+		return cmderr.Reported(fmt.Errorf("run %s's plan was canceled%s", r.GetId(), because(r.GetPlan().GetStatusReason())))
+	case StateReplaced:
+		return cmderr.Reported(fmt.Errorf("run %s was replaced by %s", r.GetId(), r.GetReplacedByRunId()))
+	case StateApplyFailed, StateApplyCanceled:
+		return cmderr.Reported(stopped(r))
+	case StateApplyUnknown:
 		return cmderr.Reported(&cmderr.Error{
-			Err:  fmt.Errorf("run %s applied partway; the environment is held", r.GetId()),
-			Code: cmderr.ExitError,
-			Hint: HoldHint(r.GetChangeSetId(), r.GetId()),
-		})
-	case runv1.Run_UNKNOWN:
-		return cmderr.Reported(&cmderr.Error{
-			Err:  fmt.Errorf("run %s's apply never reported, so what it changed is unknown; the environment is held", r.GetId()),
+			Err:  fmt.Errorf("run %s's apply never reported, so what it changed is unknown%s", r.GetId(), held(r)),
 			Code: cmderr.ExitError,
 			Hint: UnknownHint(r.GetChangeSetId(), r.GetId()),
 		})
-	case runv1.Run_UNHEALTHY:
+	case StateUnhealthy:
 		return cmderr.Reported(&cmderr.Error{
-			Err: fmt.Errorf("run %s wrote everything, and %s did not become healthy; the environment is not held",
+			Err: fmt.Errorf("run %s applied everything, and %s did not become healthy; the environment is not held",
 				r.GetId(), strings.Join(unhealthy(r), ", ")),
 			Code: cmderr.ExitError,
 			Hint: UnhealthyHint(r),
 		})
-	case runv1.Run_SUPERSEDED:
-		return cmderr.Reported(fmt.Errorf("run %s was superseded by a newer plan", r.GetId()))
+	case StateUnknown:
+		return cmderr.Reported(&cmderr.Error{
+			Err:  fmt.Errorf("run %s has a status this version of the CLI does not know", r.GetId()),
+			Code: cmderr.ExitError,
+			Hint: "Update the CLI, then run: admiral run describe " + r.GetId(),
+		})
+	case StateQueued, StatePlanning, StatePlanned, StateApplyQueued, StateApplying, StateApplied:
 	}
 
 	return nil
 }
 
-// unhealthy names the components of r's apply that did not become healthy.
-func unhealthy(r *runv1.Run) []string {
-	var out []string
-
-	for _, c := range r.GetApply().GetComponents() {
-		if c.GetStatus() == runv1.ComponentApply_UNHEALTHY {
-			out = append(out, c.GetComponent())
-		}
+// stopped is an apply that failed or was canceled. One that got to a component
+// of a changeset names the ways out of the hold it leaves.
+func stopped(r *runv1.Run) error {
+	verb := "failed"
+	if StateOf(r) == StateApplyCanceled {
+		verb = "was canceled"
 	}
 
-	return out
+	reason := because(r.GetApply().GetStatusReason())
+	if !reached(r) {
+		return fmt.Errorf("run %s's apply %s%s", r.GetId(), verb, reason)
+	}
+
+	e := &cmderr.Error{
+		Err:  fmt.Errorf("run %s's apply %s%s%s", r.GetId(), verb, held(r), reason),
+		Code: cmderr.ExitError,
+	}
+	if r.GetChangeSetId() != "" {
+		e.Hint = HoldHint(r.GetChangeSetId(), r.GetId())
+	}
+
+	return e
+}
+
+// held says the environment is held, which only a changeset's apply does.
+func held(r *runv1.Run) string {
+	if r.GetChangeSetId() == "" {
+		return ""
+	}
+
+	return "; the environment is held"
+}
+
+func because(reason string) string {
+	if reason == "" {
+		return ""
+	}
+
+	return ": " + reason
 }
 
 // UnhealthyHint is how to go on from an apply that wrote everything but left
@@ -252,7 +271,7 @@ func UnhealthyHint(r *runv1.Run) string {
 		"To fix it forward, put the fix in a new changeset"
 	if cs := r.GetChangeSetId(); cs != "" {
 		for _, c := range unhealthy(r) {
-			hint += "\nTo put " + c + " back, run: admiral changeset revert " + cs + " --component " + c
+			hint += "\nTo put " + c + " back, run: admiral changeset revert " + cs + " --component " + c + " --reason ..."
 		}
 	}
 
@@ -260,10 +279,11 @@ func UnhealthyHint(r *runv1.Run) string {
 }
 
 // UnknownHint is how to get out of an apply whose outcome is unknown: plan
-// first, which diffs against what is really there, then finish or undo it.
+// first, which diffs against what is really there, then finish or undo it. A
+// run with no changeset holds nothing, so there is nothing to get out of.
 func UnknownHint(changeSetID, runID string) string {
 	if changeSetID == "" {
-		return acceptHint(runID)
+		return ""
 	}
 
 	return "To see what landed and finish it, run: admiral changeset plan " + changeSetID + ", then apply it\n" +
@@ -286,7 +306,7 @@ func HoldHint(changeSetID, runID string) string {
 }
 
 func undoHint(changeSetID, runID string) string {
-	return "To undo it, run: admiral changeset revert " + changeSetID + "\n" + acceptHint(runID)
+	return "To undo it, run: admiral changeset revert " + changeSetID + " --reason ...\n" + acceptHint(runID)
 }
 
 func acceptHint(runID string) string {
@@ -310,14 +330,15 @@ var waitWords = map[agentv1.WaitReason]string{
 	agentv1.WaitReason_COMPONENT_NOT_ALLOWED: "waiting: the agent no longer allows a component of this job",
 }
 
-// progressStatus is the run's status as the progress line says it. A
+// progressStatus is the run's state as the progress line says it. A
 // reason that needs no one to act reads as waiting for an agent.
 func progressStatus(r *runv1.Run) string {
-	if r.GetStatus() != runv1.Run_QUEUED {
-		return output.FormatEnumKebab(r.GetStatus())
+	s := StateOf(r)
+	if !s.queued() {
+		return string(s)
 	}
 
-	if w, ok := waitWords[r.GetWaitReason()]; ok {
+	if w, ok := waitWords[waitReason(r)]; ok {
 		return w
 	}
 
@@ -325,12 +346,12 @@ func progressStatus(r *runv1.Run) string {
 }
 
 func describeStatus(r *runv1.Run) string {
-	s := output.FormatEnumKebab(r.GetStatus())
-	if r.GetStatus() == runv1.Run_QUEUED && r.GetWaitReason() != 0 {
-		s += " (" + output.FormatEnumKebab(r.GetWaitReason()) + ")"
+	s := StateOf(r)
+	if s.queued() && waitReason(r) != 0 {
+		return string(s) + " (" + output.FormatEnumKebab(waitReason(r)) + ")"
 	}
 
-	return s
+	return string(s)
 }
 
 // Refusal gives an approve or apply the platform refused a hint that says

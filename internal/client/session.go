@@ -21,6 +21,7 @@ import (
 	credentialv1 "go.admiral.io/sdk/proto/admiral/api/credential/v1"
 	environmentv1 "go.admiral.io/sdk/proto/admiral/api/environment/v1"
 	healthcheckv1 "go.admiral.io/sdk/proto/admiral/api/healthcheck/v1"
+	historyv1 "go.admiral.io/sdk/proto/admiral/api/history/v1"
 	integrationv1 "go.admiral.io/sdk/proto/admiral/api/integration/v1"
 	invitationv1 "go.admiral.io/sdk/proto/admiral/api/invitation/v1"
 	organizationv1 "go.admiral.io/sdk/proto/admiral/api/organization/v1"
@@ -128,6 +129,10 @@ func (c *sessionClient) ApiKey() apikeyv1.ApiKeyAPIClient { return apikeyv1.NewA
 
 func (c *sessionClient) AgentRuntime() agentv1.AgentRuntimeAPIClient {
 	return agentv1.NewAgentRuntimeAPIClient(c.conn)
+}
+
+func (c *sessionClient) History() historyv1.HistoryAPIClient {
+	return historyv1.NewHistoryAPIClient(c.conn)
 }
 
 func (c *sessionClient) Project() projectv1.ProjectAPIClient {

@@ -71,13 +71,23 @@ func (w waitOptions) finish(cmd *cobra.Command, opts *client.Options, c sdkclien
 	return Outcome(r)
 }
 
-// printTitled is Print with the title of the run's changeset read first.
+// printTitled is Print with the run's changeset read first. One that cannot be
+// read is shown by its id alone.
 func printTitled(cmd *cobra.Command, p *output.Printer, c sdkclient.AdmiralClient, r *runv1.Run) error {
 	if p.Format != output.FormatTable && p.Format != output.FormatWide {
 		return Print(p, r, "")
 	}
 
-	return Print(p, r, ChangeSetTitles(cmd.Context(), c.ChangeSet(), r.GetChangeSetId())[r.GetChangeSetId()])
+	if r.GetChangeSetId() == "" {
+		return Print(p, r, "")
+	}
+
+	got, err := c.ChangeSet().GetChangeSet(cmd.Context(), &changesetv1.GetChangeSetRequest{ResourceName: names.ChangeSet(r.GetChangeSetId())})
+	if err != nil {
+		return Print(p, r, "")
+	}
+
+	return PrintFor(p, r, got.GetChangeSet())
 }
 
 // ChangeSetTitles reads each distinct changeset for its title. One that
@@ -224,8 +234,8 @@ func newDescribeCmd(opts *client.Options) *cobra.Command {
 		Use:   "describe <run>",
 		Short: "Show everything about a run: its plan, approvals and apply",
 		Long: `Show everything about a run. With --wait, poll until it settles: planned and
-waiting for people, or ended. Exits 1 when it failed, applied partway or was
-superseded.`,
+waiting for people, or ended. Exits 1 when it failed, was canceled, never
+reported, left a component unhealthy or was replaced by a newer run.`,
 		Args: flags.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := runID(args[0])
@@ -306,7 +316,7 @@ func newApplyCmd(opts *client.Options) *cobra.Command {
 		Short: "Apply a planned run",
 		Long: `Apply the plan a run holds now, once its required approvals are in. The
 command waits for the apply to end unless --wait=false; exits 1 when it
-failed or applied partway.`,
+failed, was canceled, or left a component unhealthy.`,
 		Args: flags.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := runID(args[0])
@@ -396,8 +406,10 @@ The command asks first; --yes skips the question.`,
 func newCancelCmd(opts *client.Options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "cancel <run>",
-		Short: "Cancel a run that has not started applying",
-		Args:  flags.ExactArgs(1),
+		Short: "Cancel a run",
+		Long: `Cancel a run. A plan stops. An apply already running stops at its next
+component, and what it applied stays applied, which can hold the environment.`,
+		Args: flags.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := runID(args[0])
 			if err != nil {

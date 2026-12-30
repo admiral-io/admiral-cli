@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	commonv1 "buf.build/gen/go/admiral/common/protocolbuffers/go/admiral/common/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -35,19 +36,79 @@ func TestDescribeShowsTheChangeAndTheFailedRun(t *testing.T) {
 				Path: &changesetv1.ValuePath{Display: "image.tag"}, BeforePresent: true, BeforeJson: `"cea12b5"`, AfterPresent: true, AfterJson: `"35bd16b"`,
 			}},
 		}}},
-		runs: []*runv1.Run{{Id: "run-7zd93c9p4qer", Status: runv1.Run_FAILED, CreatedAt: ago}},
+		runs: []*runv1.Run{{Id: "run-7zd93c9p4qer", Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_FAILED}, CreatedAt: ago}},
 	}
 
 	var b bytes.Buffer
 	require.NoError(t, describeChangeSet(cs, sec).Render(&b))
 	out := b.String()
 	assert.Contains(t, out, "Environment:  admiral-platform/dev")
-	assert.Contains(t, out, "Last Run:     run-7zd93c9p4qer Failed 10h ago")
+	assert.Contains(t, out, "Last Run:     run-7zd93c9p4qer plan-failed 10h ago")
 	assert.Regexp(t, `admiral-platform\s+update\s+sha256:ced3cf345b3c\s+image.tag: "cea12b5" -> "35bd16b"`, out)
 	assert.Contains(t, out, "\nRuns:\n")
 	assert.Contains(t, out, "To see why the last run failed, run: admiral run describe run-7zd93c9p4qer")
 	assert.Contains(t, out, "To see every value, run: admiral changeset diff "+csID)
 	assert.NotContains(t, out, "To apply it")
+}
+
+func TestDescribeSaysWhatToDoAfterAFailedApplyOrALaterEdit(t *testing.T) {
+	cs := &changesetv1.ChangeSet{Id: csID, Status: changesetv1.ChangeSet_OPEN, LatestRunId: "run-1", LatestRevisionId: "rev-2"}
+	planned := &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED}
+
+	failed := nextSteps(cs, &runv1.Run{Id: "run-1", RevisionId: "rev-2", Plan: planned, Apply: &runv1.ApplyPhase{Status: runv1.ApplyPhase_FAILED}}, csSections{})
+	assert.Equal(t, []string{"To see why the last run failed, run: admiral run describe run-1", "To plan it again, run: admiral changeset plan " + csID}, failed)
+
+	edited := nextSteps(cs, &runv1.Run{Id: "run-1", RevisionId: "rev-1", Plan: planned}, csSections{})
+	assert.Equal(t, []string{"The changeset was edited after this plan. To plan it as it is now, run: admiral changeset plan " + csID}, edited)
+
+	cs.Behind = true
+	behind := nextSteps(cs, &runv1.Run{Id: "run-1", RevisionId: "rev-2", Plan: planned}, csSections{})
+	assert.Equal(t, []string{"Its environment moved. To rebase and plan it, run: admiral changeset rebase " + csID + " --plan"}, behind)
+}
+
+// A closed changeset reads as how it ended, with who ended it and why.
+func TestDescribeSaysHowAChangesetEnded(t *testing.T) {
+	cs := &changesetv1.ChangeSet{
+		Id: csID, Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_DISCARDED,
+		StatusReason: "replaced by #412", ClosedBy: &commonv1.ActorRef{Id: "usr-1", Email: "ada@example.com"},
+	}
+
+	var b bytes.Buffer
+	require.NoError(t, describeChangeSet(cs, csSections{}).Render(&b))
+	assert.Regexp(t, `Status:\s+discarded`, b.String())
+	assert.Regexp(t, `Closed By:\s+ada@example.com`, b.String())
+	assert.Regexp(t, `Reason:\s+replaced by #412`, b.String())
+}
+
+func TestStatusFilterTakesTheWordsTheListPrints(t *testing.T) {
+	assert.Equal(t, "status = OPEN", statusFilter("open"))
+	assert.Equal(t, "status = CLOSED", statusFilter("closed"))
+	assert.Equal(t, "outcome = APPLIED", statusFilter("applied"))
+	assert.Equal(t, "outcome = NO_CHANGES", statusFilter("no-changes"))
+}
+
+// A setting both sides changed is named, and settled by the flag it prints.
+func TestASettingsConflictIsNamedAndSettled(t *testing.T) {
+	c := &changesetv1.Conflict{
+		Component: "web", Kind: changesetv1.Conflict_SETTINGS,
+		Path: &changesetv1.ValuePath{Segments: []*changesetv1.PathSegment{
+			{Segment: &changesetv1.PathSegment_Key{Key: "kubernetes"}}, {Segment: &changesetv1.PathSegment_Key{Key: "namespace"}},
+		}},
+		ChangeSetValueJson: `"web-a"`, EnvironmentValueJson: `"web-b"`,
+	}
+
+	_, err := resolveConflicts(csID, []*changesetv1.Conflict{c}, nil)
+	require.Error(t, err)
+	assert.Contains(t, cmderr.Hint(err), `web.kubernetes.namespace (setting): changeset "web-a", environment "web-b"`)
+	assert.Contains(t, cmderr.Hint(err), "--keep-environment web.kubernetes.namespace")
+
+	keeps, err := parseKeeps(nil, []string{"web.kubernetes.namespace"})
+	require.NoError(t, err)
+	got, err := resolveConflicts(csID, []*changesetv1.Conflict{c}, keeps)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, changesetv1.Conflict_SETTINGS, got[0].GetKind())
+	assert.Equal(t, changesetv1.Resolution_ENVIRONMENT, got[0].GetKeep())
 }
 
 func TestChangesInBriefCountsWhatItCannotFit(t *testing.T) {

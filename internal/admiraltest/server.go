@@ -41,12 +41,15 @@ type Shape struct {
 	sparse     bool // only the response's own fields set, every message under them empty
 	branch     int  // which oneof branch, enum value and boolean to pick
 	emptyLists bool // every repeated and map field left empty
+	planned    bool // an open changeset whose plan waits to be applied
 }
 
 func (s Shape) String() string {
 	switch {
 	case s.sparse:
 		return "sparse"
+	case s.planned:
+		return "planned"
 	case s.emptyLists:
 		return fmt.Sprintf("branch-%d-empty-lists", s.branch)
 	}
@@ -56,14 +59,15 @@ func (s Shape) String() string {
 
 // Shapes is every shape worth sending: sparse, each branch, and one with
 // empty lists. The branch count covers the widest oneof and the enums
-// commands switch on.
+// commands switch on. Setting every field makes every run one that was applied,
+// so a plan that still waits has its own.
 func Shapes() []Shape {
 	out := []Shape{{sparse: true, emptyLists: true}}
 	for b := range 8 {
 		out = append(out, Shape{branch: b})
 	}
 
-	return append(out, Shape{branch: 1, emptyLists: true})
+	return append(out, Shape{branch: 1, emptyLists: true}, Shape{branch: 1, planned: true})
 }
 
 // Server answers any RPC on any Admiral service with its current shape,
@@ -167,6 +171,18 @@ func (s *Server) handle(_ any, stream grpc.ServerStream) error {
 	return stream.SendMsg(out.Interface())
 }
 
+// waiting is what the planned shape fills differently: a changeset that is open
+// and up to date, and a run that is planned and nothing more. Zero leaves the
+// field unset.
+var waiting = map[protoreflect.FullName]protoreflect.EnumNumber{
+	"admiral.api.changeset.v1.ChangeSet.status":  1, // OPEN
+	"admiral.api.changeset.v1.ChangeSet.outcome": 0,
+	"admiral.api.changeset.v1.ChangeSet.behind":  0,
+	"admiral.api.run.v1.PlanPhase.status":        3, // SUCCEEDED
+	"admiral.api.run.v1.Run.apply":               0,
+	"admiral.api.run.v1.Run.replaced_by_run_id":  0,
+}
+
 // fill sets m's fields for s. Recursion stops at a depth that covers every
 // nesting a command reads without walking self-referencing messages forever.
 func fill(m protoreflect.Message, s Shape, depth int) {
@@ -187,6 +203,14 @@ func fill(m protoreflect.Message, s Shape, depth int) {
 			if pick := s.branch % (o.Fields().Len() + 1); pick == o.Fields().Len() || o.Fields().Get(pick) != f {
 				continue
 			}
+		}
+
+		if n, ok := waiting[f.FullName()]; ok && s.planned {
+			if n != 0 {
+				m.Set(f, protoreflect.ValueOfEnum(n))
+			}
+
+			continue
 		}
 
 		switch {
