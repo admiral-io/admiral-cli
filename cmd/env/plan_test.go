@@ -71,9 +71,10 @@ func TestPlanArguments(t *testing.T) {
 }
 
 func TestPlanNamesNoChangesetAndShowsWhatDiffers(t *testing.T) {
-	runs := &planRuns{plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1", Components: []*agentv1.ComponentPlan{
-		{Component: "db", Status: agentv1.ComponentPlan_SUCCEEDED, Drifted: true},
-	}}}
+	runs := &planRuns{plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1", Components: []*agentv1.ComponentPlan{{
+		Component: "db", Status: agentv1.ComponentPlan_SUCCEEDED, Drifted: true,
+		Changes: []*agentv1.ResourceChange{{Action: agentv1.ResourceChange_UPDATE}},
+	}}}}
 
 	out, err := plan(t, runs, planOptions{leaveOut: []string{"redis"}})
 	require.NoError(t, err, "a difference is not a failure")

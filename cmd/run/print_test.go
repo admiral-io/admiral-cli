@@ -538,7 +538,12 @@ func TestARunWithNoChangesetSaysHowToPutBackWhatDiffers(t *testing.T) {
 	same := &agentv1.ComponentPlan{Component: "web", Status: agentv1.ComponentPlan_SUCCEEDED}
 	unread := &agentv1.ComponentPlan{Component: "redis", Status: agentv1.ComponentPlan_FAILED}
 
-	out := render(t, Print, envRun(same, &agentv1.ComponentPlan{Component: "db", Status: agentv1.ComponentPlan_SUCCEEDED, Drifted: true}))
+	db := &agentv1.ComponentPlan{
+		Component: "db", Status: agentv1.ComponentPlan_SUCCEEDED, Drifted: true,
+		Changes: []*agentv1.ResourceChange{change("ConfigMap", "db", agentv1.ResourceChange_UPDATE)},
+	}
+
+	out := render(t, Print, envRun(same, db))
 	assert.Contains(t, out, `admiral changeset create shop/prod --title "Put back db"`)
 	assert.Contains(t, out, "admiral changeset reapply <changeset> db --plan")
 	assert.NotContains(t, out, "Changeset")
@@ -547,7 +552,7 @@ func TestARunWithNoChangesetSaysHowToPutBackWhatDiffers(t *testing.T) {
 	assert.NotContains(t, out, "run apply")
 
 	out = render(t, Print, envRun(same))
-	assert.Contains(t, out, "Nothing that was checked differs from what Admiral last applied.")
+	assert.Contains(t, out, "No resource that was checked differs from what Admiral last applied.")
 	assert.NotContains(t, out, "reapply")
 
 	out = render(t, Print, envRun(same, unread))
@@ -559,4 +564,45 @@ func TestARunWithNoChangesetSaysHowToPutBackWhatDiffers(t *testing.T) {
 	r.LeftOut = []string{"redis"}
 	WriteLeftOut(&b, r)
 	assert.Equal(t, "Left out: redis\n\n", b.String())
+}
+
+// A reapply puts back only what was changed outside Admiral and would change.
+func TestOnlyADriftedChangeIsOfferedAReapply(t *testing.T) {
+	testCases := []struct {
+		name string
+		plan *agentv1.ComponentPlan
+		want string
+	}{
+		{
+			name: "moved by the environment's settings",
+			plan: &agentv1.ComponentPlan{Component: "web", Changes: []*agentv1.ResourceChange{
+				change("Service", "web", agentv1.ResourceChange_CREATE), change("Service", "web", agentv1.ResourceChange_DESTROY),
+			}},
+			want: "Would change, though nothing changed it outside Admiral: web",
+		},
+		{
+			name: "drift the configuration does not set",
+			plan: &agentv1.ComponentPlan{Component: "web", Drifted: true},
+			want: "Changed outside Admiral, but a reapply would change nothing: web",
+		},
+		{
+			name: "deferred",
+			plan: &agentv1.ComponentPlan{Component: "web", Deferred: &agentv1.DeferredPlan{
+				PendingInputs: []*agentv1.PendingInput{{Component: "network", Output: "id"}},
+			}},
+			want: "Not checked: web is planned after network applies",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.plan.Status = agentv1.ComponentPlan_SUCCEEDED
+			out := render(t, Print, &runv1.Run{
+				Id: testRunID, ResourceName: "projects/shop/environments/prod/runs/" + testRunID,
+				Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1", Components: []*agentv1.ComponentPlan{tc.plan}},
+			})
+			assert.Contains(t, out, tc.want)
+			assert.NotContains(t, out, "changeset reapply")
+		})
+	}
 }

@@ -440,33 +440,52 @@ func nextSteps(r *runv1.Run) []string {
 	return append(steps, ApplyHint(r, verb+" apply "+target))
 }
 
-// putBackHints says how to put back what r, a plan with no changeset, found
-// to differ, or that nothing does.
+// putBackHints says what r, a plan with no changeset, found. Only a component
+// changed outside Admiral that a plan would change is offered a reapply: any
+// other would change something else, or nothing.
 func putBackHints(r *runv1.Run) []string {
-	var differ, unread []string
+	var out, putBack, unread, unchanged, moved []string
 
 	for _, c := range r.GetPlan().GetComponents() {
+		name, changes := c.GetComponent(), changeSummary([]*agentv1.ComponentPlan{c}) != ""
+
 		switch {
 		case c.GetStatus() == agentv1.ComponentPlan_FAILED:
-			unread = append(unread, c.GetComponent())
-		case c.GetDrifted() || changeSummary([]*agentv1.ComponentPlan{c}) != "":
-			differ = append(differ, c.GetComponent())
+			unread = append(unread, name)
+		case c.GetDeferred() != nil:
+			out = append(out, "Not checked: "+name+" is "+deferredSummary(c))
+		case c.GetDrifted() && changes:
+			putBack = append(putBack, name)
+		case c.GetDrifted():
+			unchanged = append(unchanged, name)
+		case changes:
+			moved = append(moved, name)
 		}
 	}
 
-	var out []string
-	if len(unread) > 0 {
-		out = append(out, "Not checked, because it could not be planned: "+strings.Join(unread, ", "))
+	for _, l := range []struct {
+		says  string
+		names []string
+	}{
+		{"Not checked, because it could not be planned: ", unread},
+		{"Would change, though nothing changed it outside Admiral: ", moved},
+		{"Changed outside Admiral, but a reapply would change nothing: ", unchanged},
+	} {
+		if len(l.names) > 0 {
+			out = append(out, l.says+strings.Join(l.names, ", "))
+		}
 	}
 
-	if len(differ) == 0 {
-		return append(out, "Nothing that was checked differs from what Admiral last applied.")
+	switch {
+	case len(putBack) > 0:
+		out = append(out, "This run only shows what differs. To put it back, reapply it in a changeset:\n"+
+			"  admiral changeset create "+environment(r)+" --title \"Put back "+strings.Join(putBack, ", ")+"\"\n"+
+			"  admiral changeset reapply <changeset> "+strings.Join(putBack, " ")+" --plan")
+	case len(moved)+len(unchanged) == 0:
+		out = append(out, "No resource that was checked differs from what Admiral last applied.")
 	}
 
-	return append(out,
-		"This run only shows what differs. To put it back, reapply it in a changeset:\n"+
-			"  admiral changeset create "+environment(r)+" --title \"Put back "+strings.Join(differ, ", ")+"\"\n"+
-			"  admiral changeset reapply <changeset> "+strings.Join(differ, " ")+" --plan")
+	return out
 }
 
 // ChangesNothing is whether applying r's plan would change no resource.

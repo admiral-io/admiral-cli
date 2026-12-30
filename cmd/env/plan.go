@@ -50,7 +50,9 @@ what that changeset has left to do would show as a difference. Open
 changesets and their plans are not affected.
 
 A component that cannot be planned fails the plan. --leave-out names one that
-may fail without failing it. It lasts for this run only.`,
+does not. The plan still fails when another component needs an output that the
+one left out would change or that could not be planned: leave that component
+out too. It lasts for this run only.`,
 		Example: `  admiral env plan shop/prod
 
   # Start the run and return
@@ -86,7 +88,7 @@ may fail without failing it. It lasts for this run only.`,
 	}
 
 	flags.Project(cmd, &appName, opts)
-	cmd.Flags().StringArrayVar(&po.leaveOut, "leave-out", nil, "a component that may fail to plan without failing the run (repeatable)")
+	cmd.Flags().StringArrayVar(&po.leaveOut, "leave-out", nil, "a component that does not fail the plan when it cannot be planned (repeatable)")
 	complete.Flag(cmd, "leave-out", complete.ComponentsOf(opts, false))
 	cmd.Flags().BoolVar(&po.noWait, "no-wait", false, "return once the run is started")
 	cmd.Flags().DurationVar(&po.waitTimeout, "wait-timeout", runcmd.PlanWaitTimeout, "how long to wait for the plan; exits 124 when it elapses")
