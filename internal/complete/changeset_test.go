@@ -3,6 +3,7 @@ package complete
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -21,10 +22,19 @@ func (f *fakeClient) ChangeSet() changesetv1.ChangeSetAPIClient { return f.css }
 type changeSetClient struct {
 	changesetv1.ChangeSetAPIClient
 	entries []*changesetv1.Entry
+	open    []*changesetv1.ChangeSet
+}
+
+func (m *changeSetClient) ListChangeSets(_ context.Context, req *changesetv1.ListChangeSetsRequest, _ ...grpc.CallOption) (*changesetv1.ListChangeSetsResponse, error) {
+	if req.GetParent() != "projects/shop/environments/prod" || req.GetFilter() != "status = OPEN" {
+		return nil, errors.New("unexpected list")
+	}
+
+	return &changesetv1.ListChangeSetsResponse{ChangeSets: m.open}, nil
 }
 
 func (m *changeSetClient) GetChangeSet(_ context.Context, req *changesetv1.GetChangeSetRequest, _ ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
-	if req.GetResourceName() != "projects/-/environments/-/changesets/cs-000000000001" {
+	if !strings.HasSuffix(req.GetResourceName(), "/changesets/cs-000000000001") {
 		return nil, errors.New("not found")
 	}
 
@@ -126,6 +136,26 @@ func TestLeaveOut_OffersWhatTheChangeSetDoesNotChange(t *testing.T) {
 			got, _ := LeaveOut(&client.Options{})(&cobra.Command{}, []string{"cs-000000000001"}, "")
 			require.Equal(t, tc.want, got)
 		})
+	}
+}
+
+// An environment names its one open changeset, as it does for the command.
+func TestLeaveOut_AnEnvironmentNamesItsOpenChangeSet(t *testing.T) {
+	apps, envs := shopWithEnvs()
+	open := &changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/cs-000000000001"}
+
+	for _, tc := range []struct {
+		open []*changesetv1.ChangeSet
+		want []string
+	}{
+		{nil, nil},
+		{[]*changesetv1.ChangeSet{open}, []string{"web"}},
+		{[]*changesetv1.ChangeSet{open, {}}, nil},
+	} {
+		useAll(t, &fakeClient{apps: apps, envs: envs, css: &changeSetClient{open: tc.open}}, nil)
+
+		got, _ := LeaveOut(&client.Options{})(&cobra.Command{}, []string{"shop/prod"}, "")
+		require.ElementsMatch(t, tc.want, got, "%d open", len(tc.open))
 	}
 }
 

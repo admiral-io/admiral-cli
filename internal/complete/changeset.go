@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.admiral.io/cli/internal/client"
+	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
@@ -69,9 +70,39 @@ func LeaveOut(opts *client.Options) Func {
 		}
 
 		return withClient(cmd, opts, toComplete, func(ctx context.Context, c sdkclient.AdmiralClient) ([]Candidate, error) {
-			return changeSetComponents(ctx, c, args[0], true)
+			ref, err := openChangeSet(ctx, c, args[0])
+			if err != nil || ref == "" {
+				return nil, err
+			}
+
+			return changeSetComponents(ctx, c, ref, true)
 		})
 	}
+}
+
+// openChangeSet is ref, or the one open changeset of the project/environment
+// it names. It is "" when there is not exactly one, which the command refuses.
+func openChangeSet(ctx context.Context, c sdkclient.AdmiralClient, ref string) (string, error) {
+	project, envName, isPath := strings.Cut(ref, "/")
+	if !isPath || strings.HasPrefix(ref, "projects/") {
+		return ref, nil
+	}
+
+	env, err := resolve.Environment(ctx, c.Environment(), c.Project(), project, envName)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := c.ChangeSet().ListChangeSets(ctx, &changesetv1.ListChangeSetsRequest{
+		Parent:   env,
+		Filter:   filter.Enum("status", changesetv1.ChangeSet_OPEN.String()),
+		PageSize: 2,
+	})
+	if err != nil || len(resp.GetChangeSets()) != 1 {
+		return "", err
+	}
+
+	return resp.GetChangeSets()[0].GetResourceName(), nil
 }
 
 // changes is whether e changes its component, rather than being there because
