@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.admiral.io/cli/internal/client"
+	"go.admiral.io/cli/internal/filter"
 	"go.admiral.io/cli/internal/names"
 	"go.admiral.io/cli/internal/resolve"
 	sdkclient "go.admiral.io/sdk/client"
@@ -50,7 +51,7 @@ func ComponentsOf(opts *client.Options, dotted bool) Func {
 		}
 
 		out, directive := withClient(cmd, opts, toComplete, func(ctx context.Context, c sdkclient.AdmiralClient) ([]Candidate, error) {
-			return changeSetComponents(ctx, c, args[0])
+			return changeSetComponents(ctx, c, args[0], false)
 		})
 		if dotted {
 			return withSuffix(out, "."), noSpace(directive)
@@ -60,11 +61,65 @@ func ComponentsOf(opts *client.Options, dotted bool) Func {
 	}
 }
 
-func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref string) ([]Candidate, error) {
+// LeaveOut offers the components a run of the first positional's changeset may
+// leave out: those its environment runs and its head revision does not change.
+func LeaveOut(opts *client.Options) Func {
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) == 0 {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+
+		return withClient(cmd, opts, toComplete, func(ctx context.Context, c sdkclient.AdmiralClient) ([]Candidate, error) {
+			ref, err := openChangeSet(ctx, c, args[0])
+			if err != nil || ref == "" {
+				return nil, err
+			}
+
+			return changeSetComponents(ctx, c, ref, true)
+		})
+	}
+}
+
+// openChangeSet is ref, or the one open changeset of the project/environment
+// it names. It is "" when there is not exactly one, which the command refuses.
+func openChangeSet(ctx context.Context, c sdkclient.AdmiralClient, ref string) (string, error) {
+	project, envName, isPath := strings.Cut(ref, "/")
+	if !isPath || strings.HasPrefix(ref, "projects/") {
+		return ref, nil
+	}
+
+	env, err := resolve.Environment(ctx, c.Environment(), c.Project(), project, envName)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := c.ChangeSet().ListChangeSets(ctx, &changesetv1.ListChangeSetsRequest{
+		Parent:   env,
+		Filter:   filter.Enum("status", changesetv1.ChangeSet_OPEN.String()),
+		PageSize: 2,
+	})
+	if err != nil || len(resp.GetChangeSets()) != 1 {
+		return "", err
+	}
+
+	return resp.GetChangeSets()[0].GetResourceName(), nil
+}
+
+// changes is whether e changes its component, rather than being there because
+// it reads an output of one that changes.
+func changes(e *changesetv1.Entry) bool {
+	return e.GetAction() != changesetv1.EntryAction_UPDATE || e.GetReapply() || e.GetVersion() != nil || len(e.GetOps()) > 0
+}
+
+// changeSetComponents is the components of ref's environment, with those its
+// head revision adds or, with unchanged set, without those it changes.
+func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref string, unchanged bool) ([]Candidate, error) {
 	var (
 		env   string
 		added []string
 	)
+
+	seen := map[string]bool{}
 
 	if project, envName, isPath := strings.Cut(ref, "/"); isPath && !strings.HasPrefix(ref, "projects/") {
 		name, err := resolve.Environment(ctx, c.Environment(), c.Project(), project, envName)
@@ -81,7 +136,11 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 
 		env = names.EnvironmentOf(resp.GetChangeSet().GetResourceName())
 		for _, e := range resp.GetLatestRevision().GetEntries() {
-			added = append(added, e.GetComponent())
+			if !unchanged {
+				added = append(added, e.GetComponent())
+			} else if changes(e) {
+				seen[e.GetComponent()] = true
+			}
 		}
 	}
 
@@ -92,8 +151,6 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 	if err != nil {
 		return nil, err
 	}
-
-	seen := map[string]bool{}
 
 	var out []Candidate
 

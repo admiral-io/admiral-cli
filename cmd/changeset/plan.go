@@ -41,14 +41,26 @@ The command prints the run's ID, waits until the plan is done and prints
 the run and its diff, resource by resource. It exits 1 if the run fails or
 is canceled or is replaced by a newer one, 124 if --wait-timeout elapses; the run continues on the
 server either way. Approve and apply the plan with 'admiral changeset
-approve' and 'admiral changeset apply'.`,
+approve' and 'admiral changeset apply'.
+
+A plan can cover components the changeset does not change, and one that
+cannot be planned fails it. --leave-out leaves such a component out: the
+apply does not touch it, though the plan can still show it, and the plan
+does not fail when it cannot be planned. The plan does fail when another
+component needs an output that the one left out would change or that could
+not be planned: leave that component out too or, when the changeset changes
+it, plan again without leaving out the one it reads. It lasts for this run
+only.`,
 		Example: `  admiral changeset plan cs-7f2a1c9d0e3b
 
   # Start the run and return
   admiral changeset plan cs-7f2a1c9d0e3b --no-wait
 
   # Refuse if someone else edited it since revision 4
-  admiral changeset plan cs-7f2a1c9d0e3b --if-revision 4`,
+  admiral changeset plan cs-7f2a1c9d0e3b --if-revision 4
+
+  # Leave out a component that cannot be planned right now
+  admiral changeset plan cs-7f2a1c9d0e3b --leave-out users-db`,
 		Args: flags.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref, err := parseChangeSet(args[0])
@@ -58,6 +70,12 @@ approve' and 'admiral changeset apply'.`,
 
 			if err := po.check(cmd); err != nil {
 				return err
+			}
+
+			for _, name := range po.leaveOut {
+				if err := componentName(name); err != nil {
+					return err
+				}
 			}
 
 			c, csName, err := dial(cmd, opts, ref)
@@ -89,6 +107,8 @@ approve' and 'admiral changeset apply'.`,
 
 	revisionFlag(cmd, &ifRev)
 	waitFlags(cmd, &po)
+	cmd.Flags().StringArrayVar(&po.leaveOut, "leave-out", nil, "a component this run's apply does not touch (repeatable)")
+	complete.Flag(cmd, "leave-out", complete.LeaveOut(opts))
 
 	return cmd
 }
@@ -101,6 +121,8 @@ type planOptions struct {
 	waitTimeout time.Duration
 	// full shows the plan's resources whole rather than in brief.
 	full bool
+	// leaveOut names the components the apply does not touch.
+	leaveOut []string
 }
 
 func waitFlags(cmd *cobra.Command, po *planOptions) {
@@ -151,6 +173,7 @@ func planRevision(cmd *cobra.Command, opts *client.Options, changeSets changeset
 		Run: &runv1.Run{
 			ChangeSetId: cs.GetId(),
 			RevisionId:  rev.GetId(),
+			LeftOut:     po.leaveOut,
 		},
 	})
 	if err != nil {
