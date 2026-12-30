@@ -50,7 +50,7 @@ func ComponentsOf(opts *client.Options, dotted bool) Func {
 		}
 
 		out, directive := withClient(cmd, opts, toComplete, func(ctx context.Context, c sdkclient.AdmiralClient) ([]Candidate, error) {
-			return changeSetComponents(ctx, c, args[0])
+			return changeSetComponents(ctx, c, args[0], false)
 		})
 		if dotted {
 			return withSuffix(out, "."), noSpace(directive)
@@ -60,11 +60,35 @@ func ComponentsOf(opts *client.Options, dotted bool) Func {
 	}
 }
 
-func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref string) ([]Candidate, error) {
+// LeaveOut offers the components a run of the first positional's changeset may
+// leave out: those its environment runs and its head revision does not change.
+func LeaveOut(opts *client.Options) Func {
+	return func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) == 0 {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+
+		return withClient(cmd, opts, toComplete, func(ctx context.Context, c sdkclient.AdmiralClient) ([]Candidate, error) {
+			return changeSetComponents(ctx, c, args[0], true)
+		})
+	}
+}
+
+// changes is whether e changes its component, rather than being there because
+// it reads an output of one that changes.
+func changes(e *changesetv1.Entry) bool {
+	return e.GetAction() != changesetv1.EntryAction_UPDATE || e.GetReapply() || e.GetVersion() != nil || len(e.GetOps()) > 0
+}
+
+// changeSetComponents is the components of ref's environment, with those its
+// head revision adds or, with unchanged set, without those it changes.
+func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref string, unchanged bool) ([]Candidate, error) {
 	var (
 		env   string
 		added []string
 	)
+
+	seen := map[string]bool{}
 
 	if project, envName, isPath := strings.Cut(ref, "/"); isPath && !strings.HasPrefix(ref, "projects/") {
 		name, err := resolve.Environment(ctx, c.Environment(), c.Project(), project, envName)
@@ -81,7 +105,11 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 
 		env = names.EnvironmentOf(resp.GetChangeSet().GetResourceName())
 		for _, e := range resp.GetLatestRevision().GetEntries() {
-			added = append(added, e.GetComponent())
+			if !unchanged {
+				added = append(added, e.GetComponent())
+			} else if changes(e) {
+				seen[e.GetComponent()] = true
+			}
 		}
 	}
 
@@ -92,8 +120,6 @@ func changeSetComponents(ctx context.Context, c sdkclient.AdmiralClient, ref str
 	if err != nil {
 		return nil, err
 	}
-
-	seen := map[string]bool{}
 
 	var out []Candidate
 

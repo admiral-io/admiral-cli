@@ -46,7 +46,9 @@ approve' and 'admiral changeset apply'.
 A plan covers every component the environment runs, and one that cannot be
 planned fails it. --leave-out leaves out a component the changeset does not
 change: it is still planned and shown, but the apply does not touch it, and
-the plan does not fail when it cannot be planned. It lasts for this run
+the plan does not fail when it cannot be planned. The plan does fail when
+another component needs an output that the one left out would change or that
+could not be planned; leave that component out too. It lasts for this run
 only.`,
 		Example: `  admiral changeset plan cs-7f2a1c9d0e3b
 
@@ -105,7 +107,7 @@ only.`,
 	revisionFlag(cmd, &ifRev)
 	waitFlags(cmd, &po)
 	cmd.Flags().StringArrayVar(&po.leaveOut, "leave-out", nil, "a component this run's apply does not touch (repeatable)")
-	complete.Flag(cmd, "leave-out", complete.ComponentsOf(opts, false))
+	complete.Flag(cmd, "leave-out", complete.LeaveOut(opts))
 
 	return cmd
 }

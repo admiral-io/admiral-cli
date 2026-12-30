@@ -108,12 +108,7 @@ func changeSummary(cs []*agentv1.ComponentPlan) string {
 
 // deferredSummary is "planned after network applies".
 func deferredSummary(c *agentv1.ComponentPlan) string {
-	var waits []string
-	for _, w := range c.GetDeferred().GetPendingInputs() {
-		if !slices.Contains(waits, w.GetComponent()) {
-			waits = append(waits, w.GetComponent())
-		}
-	}
+	waits := waitsFor(c)
 
 	verb := "applies"
 	if len(waits) > 1 {
@@ -121,6 +116,19 @@ func deferredSummary(c *agentv1.ComponentPlan) string {
 	}
 
 	return "planned after " + strings.Join(waits, " and ") + " " + verb
+}
+
+// waitsFor names the components a deferred one waits for.
+func waitsFor(c *agentv1.ComponentPlan) []string {
+	var out []string
+
+	for _, w := range c.GetDeferred().GetPendingInputs() {
+		if !slices.Contains(out, w.GetComponent()) {
+			out = append(out, w.GetComponent())
+		}
+	}
+
+	return out
 }
 
 // Print writes a run's detail view, or the run itself under -o json|yaml.
@@ -281,7 +289,7 @@ func applySection(b *output.Block, r *runv1.Run) {
 }
 
 // hints are what to do next, from where r stands. instead replaces the steps of
-// a plan that can no longer be applied.
+// a plan whose changeset has moved past it.
 func hints(r *runv1.Run, diffShown bool, instead string) []string {
 	var out []string
 
@@ -301,6 +309,10 @@ func hints(r *runv1.Run, diffShown bool, instead string) []string {
 		return append(out, nextSteps(r)...)
 	case StatePlanFailed:
 		out = append(out, "To see why the plan failed, run: admiral run diff "+r.GetId(), logs)
+		if instead != "" {
+			return append(out, instead)
+		}
+
 		if h := leaveOutHint(r); h != "" {
 			out = append(out, h)
 		}
@@ -319,24 +331,23 @@ func hints(r *runv1.Run, diffShown bool, instead string) []string {
 	return out
 }
 
-// leaveOutHint is how to plan r's changeset without the components that failed,
-// or nothing when none did. It names the ones r left out too, since that lasts
-// for one run. The run does not say which components the changeset changes.
+// leaveOutHint is how to plan r's changeset without a component that failed, or
+// nothing when none did. The run does not say which components the changeset
+// changes, and those cannot be left out, so it names only the ones r left out.
 func leaveOutHint(r *runv1.Run) string {
-	names := slices.Clone(r.GetLeftOut())
-
-	for _, c := range r.GetPlan().GetComponents() {
-		if c.GetStatus() == agentv1.ComponentPlan_FAILED && !slices.Contains(names, c.GetComponent()) {
-			names = append(names, c.GetComponent())
-		}
-	}
-
-	if r.GetChangeSetId() == "" || len(names) == len(r.GetLeftOut()) {
+	failed := slices.ContainsFunc(r.GetPlan().GetComponents(), func(c *agentv1.ComponentPlan) bool {
+		return c.GetStatus() == agentv1.ComponentPlan_FAILED && !slices.Contains(r.GetLeftOut(), c.GetComponent())
+	})
+	if r.GetChangeSetId() == "" || !failed {
 		return ""
 	}
 
-	return "To plan without a failed component that the changeset does not change, run: admiral changeset plan " +
-		r.GetChangeSetId() + " --leave-out " + strings.Join(names, " --leave-out ")
+	cmd := "admiral changeset plan " + r.GetChangeSetId()
+	for _, name := range r.GetLeftOut() {
+		cmd += " --leave-out " + name
+	}
+
+	return "To leave out a component that the changeset does not change, run: " + cmd + " --leave-out <component>"
 }
 
 // planTable is one row per component of a plan. The message column shows only
@@ -348,8 +359,15 @@ func planTable(cs []*agentv1.ComponentPlan, leftOut []string) ([]string, [][]str
 	for _, c := range cs {
 		var note []string
 
+		changes := changeSummary([]*agentv1.ComponentPlan{c})
+
 		if slices.Contains(leftOut, c.GetComponent()) {
 			note = append(note, "left out")
+
+			// This run never plans it once what it waits for applies.
+			if c.GetDeferred() != nil {
+				changes = "not known without " + strings.Join(waitsFor(c), " and ")
+			}
 		}
 
 		switch {
@@ -360,7 +378,7 @@ func planTable(cs []*agentv1.ComponentPlan, leftOut []string) ([]string, [][]str
 		}
 
 		notes = notes || len(note) > 0
-		rows = append(rows, []string{c.GetComponent(), changeSummary([]*agentv1.ComponentPlan{c}), strings.Join(note, ", ")})
+		rows = append(rows, []string{c.GetComponent(), changes, strings.Join(note, ", ")})
 	}
 
 	if notes {

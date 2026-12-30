@@ -481,18 +481,39 @@ func TestAPlanThatChangesOnlyWhatItLeavesOut(t *testing.T) {
 	assert.Contains(t, out, "admiral run diff "+testRunID)
 }
 
-// A failed plan names what to leave out, with what it already left out, since
-// that lasts for one run.
+// A failed plan says how to leave a component out, keeping what it already left
+// out, and never names one the changeset might change.
 func TestAFailedPlanSaysHowToLeaveAComponentOut(t *testing.T) {
 	r := leftOutRun()
 	r.Plan.Status = runv1.PlanPhase_FAILED
 	assert.NotContains(t, render(t, Print, r), "--leave-out", "no component failed")
 
 	r.Plan.Components = append(r.Plan.Components, &agentv1.ComponentPlan{Component: "db", Status: agentv1.ComponentPlan_FAILED})
-	assert.Contains(t, render(t, Print, r), "admiral changeset plan "+csID+" --leave-out redis --leave-out db")
+	assert.Contains(t, render(t, Print, r), "admiral changeset plan "+csID+" --leave-out redis --leave-out <component>")
+
+	for want, cs := range map[string]*changesetv1.ChangeSet{
+		"Its changeset is closed (discarded)": {Id: csID, Status: changesetv1.ChangeSet_CLOSED, Outcome: changesetv1.ChangeSet_DISCARDED},
+		"admiral changeset rebase " + csID:    {Id: csID, Status: changesetv1.ChangeSet_OPEN, Behind: true},
+	} {
+		moved := render(t, func(p *output.Printer, r *runv1.Run, _ string) error { return PrintFor(p, r, cs) }, r)
+		assert.Contains(t, moved, want)
+		assert.NotContains(t, moved, "--leave-out")
+	}
 
 	r.ChangeSetId = ""
 	assert.NotContains(t, render(t, Print, r), "--leave-out")
+}
+
+// This run's apply never plans a deferred component it leaves out.
+func TestADeferredComponentLeftOutIsNotPromisedAPlan(t *testing.T) {
+	r := leftOutRun()
+	r.Plan.Components[1] = &agentv1.ComponentPlan{Component: "redis", Deferred: &agentv1.DeferredPlan{
+		PendingInputs: []*agentv1.PendingInput{{Component: "network", Output: "id"}},
+	}}
+
+	out := render(t, Print, r)
+	assert.NotContains(t, out, "planned after")
+	assert.Regexp(t, `redis\s+not known without network\s+left out`, out)
 }
 
 func TestWriteLeftOut(t *testing.T) {

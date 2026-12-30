@@ -20,6 +20,7 @@ func (f *fakeClient) ChangeSet() changesetv1.ChangeSetAPIClient { return f.css }
 // head revision adds "worker".
 type changeSetClient struct {
 	changesetv1.ChangeSetAPIClient
+	entries []*changesetv1.Entry
 }
 
 func (m *changeSetClient) GetChangeSet(_ context.Context, req *changesetv1.GetChangeSetRequest, _ ...grpc.CallOption) (*changesetv1.GetChangeSetResponse, error) {
@@ -27,9 +28,13 @@ func (m *changeSetClient) GetChangeSet(_ context.Context, req *changesetv1.GetCh
 		return nil, errors.New("not found")
 	}
 
+	if m.entries == nil {
+		m.entries = []*changesetv1.Entry{{Component: "worker"}, {Component: "api"}}
+	}
+
 	return &changesetv1.GetChangeSetResponse{
 		ChangeSet:      &changesetv1.ChangeSet{ResourceName: "projects/shop/environments/prod/changesets/cs-000000000001", Id: "cs-000000000001"},
-		LatestRevision: &changesetv1.Revision{Entries: []*changesetv1.Entry{{Component: "worker"}, {Component: "api"}}},
+		LatestRevision: &changesetv1.Revision{Entries: m.entries},
 	}, nil
 }
 
@@ -96,6 +101,32 @@ func TestComponentsOf_AChangeSetAddsWhatItsHeadAdds(t *testing.T) {
 
 	got, _ := ComponentsOf(&client.Options{}, false)(&cobra.Command{}, []string{"cs-000000000001"}, "")
 	require.Equal(t, []string{"api", "web", "worker"}, got)
+}
+
+// The server refuses to leave out a component the changeset changes, and takes
+// one that is there only because it reads an output of one that does.
+func TestLeaveOut_OffersWhatTheChangeSetDoesNotChange(t *testing.T) {
+	apps, envs := shopWithEnvs()
+	update := changesetv1.EntryAction_UPDATE
+
+	for name, tc := range map[string]struct {
+		api  *changesetv1.Entry
+		want []string
+	}{
+		"values":     {&changesetv1.Entry{Component: "api", Action: update, Ops: []*changesetv1.ValueOp{{}}}, []string{"web"}},
+		"version":    {&changesetv1.Entry{Component: "api", Action: update, Version: &changesetv1.VersionRef{}}, []string{"web"}},
+		"reapply":    {&changesetv1.Entry{Component: "api", Action: update, Reapply: true}, []string{"web"}},
+		"delete":     {&changesetv1.Entry{Component: "api", Action: changesetv1.EntryAction_DELETE}, []string{"web"}},
+		"only reads": {&changesetv1.Entry{Component: "api", Action: update, Consumes: []string{"worker"}}, []string{"api", "web"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			added := &changesetv1.Entry{Component: "worker", Action: changesetv1.EntryAction_CREATE}
+			useAll(t, &fakeClient{apps: apps, envs: envs, css: &changeSetClient{entries: []*changesetv1.Entry{added, tc.api}}}, nil)
+
+			got, _ := LeaveOut(&client.Options{})(&cobra.Command{}, []string{"cs-000000000001"}, "")
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
 
 // A set path is typed component first, so the component is offered with
