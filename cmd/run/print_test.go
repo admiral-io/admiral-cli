@@ -445,3 +445,62 @@ func TestWriteBriefDiffPointsAtTheWholeDiffOnlyWhenItCutsSomething(t *testing.T)
 	WriteBriefDiff(&b, d, nil, testRunID)
 	assert.Equal(t, writeDiff(d, nil), b.String())
 }
+
+func leftOutRun() *runv1.Run {
+	r := planned(nil)
+	r.LeftOut = []string{"redis"}
+	r.Plan.Components = append(r.Plan.Components,
+		&agentv1.ComponentPlan{Component: "redis", Changes: []*agentv1.ResourceChange{change("Service", "redis", agentv1.ResourceChange_UPDATE)}})
+
+	return r
+}
+
+// The apply does not touch a component left out, so the run's counts skip it,
+// while its own row still shows what it would change.
+func TestALeftOutComponentIsShownAndNotCounted(t *testing.T) {
+	r := leftOutRun()
+	assert.Equal(t, "+1 ~0 ±0 -0", applySummary(r))
+
+	out := render(t, Print, r)
+	assert.Regexp(t, `redis\s+\+0 ~1 ±0 -0\s+left out`, out)
+
+	r.Plan.Components[1] = &agentv1.ComponentPlan{Component: "redis", Status: agentv1.ComponentPlan_FAILED, StatusReason: "no chart"}
+	assert.Contains(t, render(t, Print, r), "left out, failed: no chart")
+}
+
+// When only left-out components would change, the apply changes nothing and
+// the diff still has something to show.
+func TestAPlanThatChangesOnlyWhatItLeavesOut(t *testing.T) {
+	r := leftOutRun()
+	r.Plan.Components = r.Plan.Components[1:]
+
+	assert.True(t, ChangesNothing(r))
+
+	out := render(t, Print, r)
+	assert.Contains(t, out, "It changes no resources")
+	assert.Contains(t, out, "admiral run diff "+testRunID)
+}
+
+// A failed plan names what to leave out, with what it already left out, since
+// that lasts for one run.
+func TestAFailedPlanSaysHowToLeaveAComponentOut(t *testing.T) {
+	r := leftOutRun()
+	r.Plan.Status = runv1.PlanPhase_FAILED
+	assert.NotContains(t, render(t, Print, r), "--leave-out", "no component failed")
+
+	r.Plan.Components = append(r.Plan.Components, &agentv1.ComponentPlan{Component: "db", Status: agentv1.ComponentPlan_FAILED})
+	assert.Contains(t, render(t, Print, r), "admiral changeset plan "+csID+" --leave-out redis --leave-out db")
+
+	r.ChangeSetId = ""
+	assert.NotContains(t, render(t, Print, r), "--leave-out")
+}
+
+func TestWriteLeftOut(t *testing.T) {
+	var b bytes.Buffer
+
+	WriteLeftOut(&b, planned(nil))
+	assert.Empty(t, b.String())
+
+	WriteLeftOut(&b, leftOutRun())
+	assert.Equal(t, "Left out of the apply: redis\n\n", b.String())
+}

@@ -12,6 +12,7 @@ import (
 
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/output"
+	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
 	changesetv1 "go.admiral.io/sdk/proto/admiral/api/changeset/v1"
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
@@ -137,4 +138,25 @@ func TestAPlanThatClosedItsChangesetOffersNoApply(t *testing.T) {
 		&changesetv1.Revision{Id: "rev-000000000001", Number: 1}, planOptions{noWait: true}))
 	require.Contains(t, out.String(), "It found nothing to change, so its changeset is closed.")
 	require.NotContains(t, out.String(), "changeset apply")
+}
+
+func TestPlanLeavesComponentsOut(t *testing.T) {
+	cmd := &cobra.Command{}
+	cmd.SetContext(context.Background())
+
+	runs := &createRunClient{}
+	cs := &changesetv1.ChangeSet{Id: csID, ResourceName: "projects/shop/environments/prod/changesets/" + csID}
+	require.NoError(t, planRevision(cmd, &client.Options{OutputFormat: output.FormatJSON}, nil, runs, cs,
+		&changesetv1.Revision{Id: "rev-000000000001", Number: 2}, planOptions{noWait: true, leaveOut: []string{"redis", "db"}}))
+	require.Equal(t, []string{"redis", "db"}, runs.got.GetRun().GetLeftOut())
+}
+
+// Whoever approves or applies a plan sees which components it does not touch.
+func TestTheDiffBeforeAnApplySaysWhatIsLeftOut(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		var out bytes.Buffer
+
+		writePlan(&out, &agentv1.PlanDiff{}, &runv1.Run{Id: "run-000000000001", LeftOut: []string{"redis"}}, full)
+		require.Contains(t, out.String(), "Left out of the apply: redis\n")
+	}
 }

@@ -22,7 +22,7 @@ var runTable = output.Table[*runv1.Run]{
 	{Header: "ID", Cell: func(r *runv1.Run) string { return r.GetId() }},
 	{Header: "STATUS", Cell: describeStatus},
 	{Header: "SOURCE", Cell: source},
-	{Header: "CHANGES", Cell: func(r *runv1.Run) string { return changeSummary(r.GetPlan().GetComponents()) }},
+	{Header: "CHANGES", Cell: applySummary},
 	{Header: "AGE", Cell: func(r *runv1.Run) string { return output.FormatAge(r.GetCreatedAt()) }},
 	{Header: "ENVIRONMENT", Wide: true, Cell: environment},
 	{Header: "CREATED BY", Wide: true, Cell: func(r *runv1.Run) string { return output.FormatActor(r.GetCreatedBy()) }},
@@ -39,6 +39,20 @@ func environment(r *runv1.Run) string {
 
 func source(r *runv1.Run) string {
 	return r.GetRevisionId()
+}
+
+// applySummary counts what applying r's plan would change, which is nothing
+// of a component left out.
+func applySummary(r *runv1.Run) string {
+	var cs []*agentv1.ComponentPlan
+
+	for _, c := range r.GetPlan().GetComponents() {
+		if !slices.Contains(r.GetLeftOut(), c.GetComponent()) {
+			cs = append(cs, c)
+		}
+	}
+
+	return changeSummary(cs)
 }
 
 // changeSummary counts resource changes the way a plan reads:
@@ -199,7 +213,7 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 			}
 
 			if len(plan.GetComponents()) > 0 {
-				b.Table(planTable(plan.GetComponents()))
+				b.Table(planTable(plan.GetComponents(), r.GetLeftOut()))
 			}
 
 			jobTable(b, plan.GetJobs())
@@ -272,7 +286,7 @@ func hints(r *runv1.Run, diffShown bool, instead string) []string {
 	var out []string
 
 	// The counts say how much changes; the diff says what.
-	if !diffShown && !ChangesNothing(r) {
+	if !diffShown && changeSummary(r.GetPlan().GetComponents()) != "" {
 		out = append(out, "To see the changes, run: admiral run diff "+r.GetId())
 	}
 
@@ -286,7 +300,10 @@ func hints(r *runv1.Run, diffShown bool, instead string) []string {
 
 		return append(out, nextSteps(r)...)
 	case StatePlanFailed:
-		return append(out, "To see why the plan failed, run: admiral run diff "+r.GetId(), logs)
+		out = append(out, "To see why the plan failed, run: admiral run diff "+r.GetId(), logs)
+		if h := leaveOutHint(r); h != "" {
+			out = append(out, h)
+		}
 	case StateApplyFailed, StateApplyCanceled:
 		return append(out, logs)
 	case StateApplyUnknown:
@@ -302,24 +319,48 @@ func hints(r *runv1.Run, diffShown bool, instead string) []string {
 	return out
 }
 
-// planTable is one row per component of a plan. Its status and message show
-// only when a component could not be planned, or was changed by hand.
-func planTable(cs []*agentv1.ComponentPlan) ([]string, [][]string) {
+// leaveOutHint is how to plan r's changeset without the components that failed,
+// or nothing when none did. It names the ones r left out too, since that lasts
+// for one run. The run does not say which components the changeset changes.
+func leaveOutHint(r *runv1.Run) string {
+	names := slices.Clone(r.GetLeftOut())
+
+	for _, c := range r.GetPlan().GetComponents() {
+		if c.GetStatus() == agentv1.ComponentPlan_FAILED && !slices.Contains(names, c.GetComponent()) {
+			names = append(names, c.GetComponent())
+		}
+	}
+
+	if r.GetChangeSetId() == "" || len(names) == len(r.GetLeftOut()) {
+		return ""
+	}
+
+	return "To plan without a failed component that the changeset does not change, run: admiral changeset plan " +
+		r.GetChangeSetId() + " --leave-out " + strings.Join(names, " --leave-out ")
+}
+
+// planTable is one row per component of a plan. The message column shows only
+// when a component was left out, could not be planned, or was changed by hand.
+func planTable(cs []*agentv1.ComponentPlan, leftOut []string) ([]string, [][]string) {
 	notes := false
 	rows := make([][]string, 0, len(cs))
 
 	for _, c := range cs {
-		note := ""
+		var note []string
+
+		if slices.Contains(leftOut, c.GetComponent()) {
+			note = append(note, "left out")
+		}
 
 		switch {
 		case c.GetStatus() == agentv1.ComponentPlan_FAILED:
-			note = "failed" + because(c.GetStatusReason())
+			note = append(note, "failed"+because(c.GetStatusReason()))
 		case c.GetDrifted():
-			note = "changed outside Admiral"
+			note = append(note, "changed outside Admiral")
 		}
 
-		notes = notes || note != ""
-		rows = append(rows, []string{c.GetComponent(), changeSummary([]*agentv1.ComponentPlan{c}), note})
+		notes = notes || len(note) > 0
+		rows = append(rows, []string{c.GetComponent(), changeSummary([]*agentv1.ComponentPlan{c}), strings.Join(note, ", ")})
 	}
 
 	if notes {
@@ -371,9 +412,9 @@ func nextSteps(r *runv1.Run) []string {
 	return append(steps, ApplyHint(r, verb+" apply "+target))
 }
 
-// ChangesNothing is whether r's plan would change no resource.
+// ChangesNothing is whether applying r's plan would change no resource.
 func ChangesNothing(r *runv1.Run) bool {
-	return changeSummary(r.GetPlan().GetComponents()) == ""
+	return applySummary(r) == ""
 }
 
 // ApplyHint offers command to apply r's plan. A plan that changes no resource

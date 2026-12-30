@@ -256,6 +256,8 @@ func showPlan(ctx context.Context, w io.Writer, c sdkclient.AdmiralClient, cs *c
 
 // writePlan writes a plan's diff in brief, or each resource whole.
 func writePlan(w io.Writer, d *agentv1.PlanDiff, r *runv1.Run, full bool) {
+	runcmd.WriteLeftOut(w, r)
+
 	if full {
 		runcmd.WriteFullDiff(w, d, r.GetPlan())
 		return

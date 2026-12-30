@@ -478,6 +478,8 @@ the plan leaves alone are not in it.`,
 				return err
 			}
 
+			WriteLeftOut(p.Out(), r)
+
 			if full {
 				WriteFullDiff(p.Out(), resp.GetDiff(), r.GetPlan())
 				return nil
