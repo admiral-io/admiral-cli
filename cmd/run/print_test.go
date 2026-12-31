@@ -500,8 +500,8 @@ func TestAFailedPlanSaysHowToLeaveAComponentOut(t *testing.T) {
 		assert.NotContains(t, moved, "--leave-out")
 	}
 
-	r.ChangeSetId = ""
-	assert.NotContains(t, render(t, Print, r), "--leave-out")
+	r.ChangeSetId, r.ResourceName = "", "projects/shop/environments/prod/runs/"+testRunID
+	assert.Contains(t, render(t, Print, r), "To leave out a component, run: admiral env plan shop/prod --leave-out redis --leave-out <component>")
 }
 
 // This run's apply never plans a deferred component it leaves out.
@@ -524,4 +524,85 @@ func TestWriteLeftOut(t *testing.T) {
 
 	WriteLeftOut(&b, leftOutRun())
 	assert.Equal(t, "Left out of the apply: redis\n\n", b.String())
+}
+
+// A run with no changeset only shows what differs, so it never offers an apply.
+func TestARunWithNoChangesetSaysHowToPutBackWhatDiffers(t *testing.T) {
+	envRun := func(cs ...*agentv1.ComponentPlan) *runv1.Run {
+		return &runv1.Run{
+			Id: testRunID, ResourceName: "projects/shop/environments/prod/runs/" + testRunID,
+			RequiredApproval: &environmentv1.ApprovalRule{RequiredApprovals: 1},
+			Plan:             &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1", Components: cs},
+		}
+	}
+	same := &agentv1.ComponentPlan{Component: "web", Status: agentv1.ComponentPlan_SUCCEEDED}
+	unread := &agentv1.ComponentPlan{Component: "redis", Status: agentv1.ComponentPlan_FAILED}
+
+	db := &agentv1.ComponentPlan{
+		Component: "db", Status: agentv1.ComponentPlan_SUCCEEDED, Drifted: true,
+		Changes: []*agentv1.ResourceChange{change("ConfigMap", "db", agentv1.ResourceChange_UPDATE)},
+	}
+
+	out := render(t, Print, envRun(same, db))
+	assert.Contains(t, out, `admiral changeset create shop/prod --title "Put back db"`)
+	assert.Contains(t, out, "admiral changeset reapply <changeset> db --plan")
+	assert.NotContains(t, out, "Changeset")
+	assert.NotContains(t, out, "Revision")
+	assert.NotContains(t, out, "approve")
+	assert.NotContains(t, out, "run apply")
+
+	out = render(t, Print, envRun(same))
+	assert.Contains(t, out, "No resource that was checked differs from what Admiral last applied.")
+	assert.NotContains(t, out, "reapply")
+
+	out = render(t, Print, envRun(same, unread))
+	assert.Contains(t, out, "Not checked, because it could not be planned: redis")
+
+	var b bytes.Buffer
+
+	r := envRun(same, unread)
+	r.LeftOut = []string{"redis"}
+	WriteLeftOut(&b, r)
+	assert.Equal(t, "Left out: redis\n\n", b.String())
+}
+
+// A reapply puts back only what was changed outside Admiral and would change.
+func TestOnlyADriftedChangeIsOfferedAReapply(t *testing.T) {
+	testCases := []struct {
+		name string
+		plan *agentv1.ComponentPlan
+		want string
+	}{
+		{
+			name: "moved by the environment's settings",
+			plan: &agentv1.ComponentPlan{Component: "web", Changes: []*agentv1.ResourceChange{
+				change("Service", "web", agentv1.ResourceChange_CREATE), change("Service", "web", agentv1.ResourceChange_DESTROY),
+			}},
+			want: "Would change, but not counted as changed outside Admiral: web",
+		},
+		{
+			name: "drift the configuration does not set",
+			plan: &agentv1.ComponentPlan{Component: "web", Drifted: true},
+			want: "Changed outside Admiral, but a reapply would change no resource: web",
+		},
+		{
+			name: "deferred",
+			plan: &agentv1.ComponentPlan{Component: "web", Deferred: &agentv1.DeferredPlan{
+				PendingInputs: []*agentv1.PendingInput{{Component: "network", Output: "id"}},
+			}},
+			want: "Not checked: web is planned after network applies",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.plan.Status = agentv1.ComponentPlan_SUCCEEDED
+			out := render(t, Print, &runv1.Run{
+				Id: testRunID, ResourceName: "projects/shop/environments/prod/runs/" + testRunID,
+				Plan: &runv1.PlanPhase{Status: runv1.PlanPhase_SUCCEEDED, PlanDigest: "sha256:1", Components: []*agentv1.ComponentPlan{tc.plan}},
+			})
+			assert.Contains(t, out, tc.want)
+			assert.NotContains(t, out, "changeset reapply")
+		})
+	}
 }

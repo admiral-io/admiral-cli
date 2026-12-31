@@ -21,6 +21,9 @@ import (
 // DefaultWaitTimeout caps a wait for a run to settle.
 const DefaultWaitTimeout = 15 * time.Minute
 
+// PlanWaitTimeout caps a wait for a plan.
+const PlanWaitTimeout = 5 * time.Minute
+
 // The poll starts at pollFirst and grows by half up to pollMax.
 var (
 	pollFirst = time.Second
@@ -376,6 +379,9 @@ func Refusal(err error, verb, target string) error {
 
 	return err
 }
+
+// PlanDiffName is the name of r's plan diff.
+func PlanDiffName(r *runv1.Run) string { return runName(r) + "/planDiff" }
 
 // runName is r's name, or one built from its id when the server left the
 // name out.

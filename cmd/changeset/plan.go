@@ -18,9 +18,6 @@ import (
 	runv1 "go.admiral.io/sdk/proto/admiral/api/run/v1"
 )
 
-// defaultWaitTimeout caps a wait for a plan.
-const defaultWaitTimeout = 5 * time.Minute
-
 func newPlanCmd(opts *client.Options) *cobra.Command {
 	var (
 		ifRev int32
@@ -133,7 +130,7 @@ func waitFlags(cmd *cobra.Command, po *planOptions) {
 // the apply.
 func waitFlagsFor(cmd *cobra.Command, po *planOptions, what string) {
 	cmd.Flags().BoolVar(&po.noWait, "no-wait", false, "return once the run is started")
-	cmd.Flags().DurationVar(&po.waitTimeout, "wait-timeout", defaultWaitTimeout,
+	cmd.Flags().DurationVar(&po.waitTimeout, "wait-timeout", runcmd.PlanWaitTimeout,
 		"how long to wait for "+what+"; exits 124 when it elapses")
 	cmd.Flags().BoolVar(&po.full, "full", false, "show each changed resource whole, as YAML, with its changed lines marked")
 }
@@ -215,13 +212,13 @@ func planRevision(cmd *cobra.Command, opts *client.Options, changeSets changeset
 		return runcmd.PrintFor(p, r, now)
 	}
 
-	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: runName(r) + "/planDiff"})
+	diff, err := runs.GetRunPlanDiff(cmd.Context(), &runv1.GetRunPlanDiffRequest{ResourceName: runcmd.PlanDiffName(r)})
 	if err != nil {
 		return err
 	}
 
 	if err := runcmd.PrintWithDiff(p, r, now, func(w io.Writer) {
-		writePlan(w, diff.GetDiff(), r, po.full)
+		runcmd.WritePlan(w, diff.GetDiff(), r, po.full)
 	}); err != nil {
 		return err
 	}

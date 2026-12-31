@@ -198,8 +198,11 @@ func printRun(p *output.Printer, r *runv1.Run, title string, diff func(w io.Writ
 	d.Field("ID", r.GetId())
 	d.Field("Environment", environment(r))
 
-	d.Field("Changeset", ChangeSetLabel(r.GetChangeSetId(), title))
-	d.Field("Revision", r.GetRevisionId())
+	if !planOnly(r) {
+		d.Field("Changeset", ChangeSetLabel(r.GetChangeSetId(), title))
+		d.Field("Revision", r.GetRevisionId())
+	}
+
 	d.Field("Status", describeStatus(r))
 	d.Field("Created by", output.FormatActorWithID(r.GetCreatedBy()))
 	d.Field("Created", output.FormatDescribeTime(r.GetCreatedAt()))
@@ -331,23 +334,27 @@ func hints(r *runv1.Run, diffShown bool, instead string) []string {
 	return out
 }
 
-// leaveOutHint is how to plan r's changeset without a component that failed, or
+// leaveOutHint is how to plan again without a component that failed, or
 // nothing when none did. The run does not say which components the changeset
 // changes, and those cannot be left out, so it names only the ones r left out.
 func leaveOutHint(r *runv1.Run) string {
 	failed := slices.ContainsFunc(r.GetPlan().GetComponents(), func(c *agentv1.ComponentPlan) bool {
 		return c.GetStatus() == agentv1.ComponentPlan_FAILED && !slices.Contains(r.GetLeftOut(), c.GetComponent())
 	})
-	if r.GetChangeSetId() == "" || !failed {
+	if !failed {
 		return ""
 	}
 
-	cmd := "admiral changeset plan " + r.GetChangeSetId()
+	what, cmd := "a component that the changeset does not change", "admiral changeset plan "+r.GetChangeSetId()
+	if planOnly(r) {
+		what, cmd = "a component", "admiral env plan "+environment(r)
+	}
+
 	for _, name := range r.GetLeftOut() {
 		cmd += " --leave-out " + name
 	}
 
-	return "To leave out a component that the changeset does not change, run: " + cmd + " --leave-out <component>"
+	return "To leave out " + what + ", run: " + cmd + " --leave-out <component>"
 }
 
 // planTable is one row per component of a plan. The message column shows only
@@ -413,13 +420,16 @@ func finishedAt(r *runv1.Run) *timestamppb.Timestamp {
 	return r.GetPlan().GetFinishedAt()
 }
 
-// nextSteps says how to act on a planned run: through its changeset when it
-// has one, approving first only when the environment asks for approvals.
+// nextSteps says how to act on a planned run: through its changeset,
+// approving first only when the environment asks for approvals.
 func nextSteps(r *runv1.Run) []string {
-	verb, target := "admiral run", r.GetId()
-	if r.GetChangeSetId() != "" {
-		verb, target = "admiral changeset", r.GetChangeSetId()
+	if planOnly(r) {
+		return putBackHints(r)
 	}
+
+	const verb = "admiral changeset"
+
+	target := r.GetChangeSetId()
 
 	var steps []string
 	if n := requiredApprovals(r.GetRequiredApproval()); n > 0 {
@@ -428,6 +438,54 @@ func nextSteps(r *runv1.Run) []string {
 	}
 
 	return append(steps, ApplyHint(r, verb+" apply "+target))
+}
+
+// putBackHints says what r, a plan with no changeset, found. Only a component
+// changed outside Admiral that a plan would change is offered a reapply: any
+// other would change something else, or nothing.
+func putBackHints(r *runv1.Run) []string {
+	var out, putBack, unread, unchanged, moved []string
+
+	for _, c := range r.GetPlan().GetComponents() {
+		name, changes := c.GetComponent(), changeSummary([]*agentv1.ComponentPlan{c}) != ""
+
+		switch {
+		case c.GetStatus() == agentv1.ComponentPlan_FAILED:
+			unread = append(unread, name)
+		case c.GetDeferred() != nil:
+			out = append(out, "Not checked: "+name+" is "+deferredSummary(c))
+		case c.GetDrifted() && changes:
+			putBack = append(putBack, name)
+		case c.GetDrifted():
+			unchanged = append(unchanged, name)
+		case changes:
+			moved = append(moved, name)
+		}
+	}
+
+	for _, l := range []struct {
+		says  string
+		names []string
+	}{
+		{"Not checked, because it could not be planned: ", unread},
+		{"Would change, but not counted as changed outside Admiral: ", moved},
+		{"Changed outside Admiral, but a reapply would change no resource: ", unchanged},
+	} {
+		if len(l.names) > 0 {
+			out = append(out, l.says+strings.Join(l.names, ", "))
+		}
+	}
+
+	switch {
+	case len(putBack) > 0:
+		out = append(out, "This run only shows what differs. To put it back, reapply it in a changeset:\n"+
+			"  admiral changeset create "+environment(r)+" --title \"Put back "+strings.Join(putBack, ", ")+"\"\n"+
+			"  admiral changeset reapply <changeset> "+strings.Join(putBack, " ")+" --plan")
+	case len(moved)+len(unchanged) == 0:
+		out = append(out, "No resource that was checked differs from what Admiral last applied.")
+	}
+
+	return out
 }
 
 // ChangesNothing is whether applying r's plan would change no resource.

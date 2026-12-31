@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
+	runcmd "go.admiral.io/cli/cmd/run"
 	"go.admiral.io/cli/internal/client"
 	"go.admiral.io/cli/internal/output"
 	agentv1 "go.admiral.io/sdk/proto/admiral/api/agent/v1"
@@ -156,7 +157,7 @@ func TestTheDiffBeforeAnApplySaysWhatIsLeftOut(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		var out bytes.Buffer
 
-		writePlan(&out, &agentv1.PlanDiff{}, &runv1.Run{Id: "run-000000000001", LeftOut: []string{"redis"}}, full)
+		runcmd.WritePlan(&out, &agentv1.PlanDiff{}, &runv1.Run{Id: "run-000000000001", ChangeSetId: csID, LeftOut: []string{"redis"}}, full)
 		require.Contains(t, out.String(), "Left out of the apply: redis\n")
 	}
 }
